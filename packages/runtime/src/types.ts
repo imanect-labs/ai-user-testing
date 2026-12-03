@@ -1,0 +1,67 @@
+import type { z } from "zod";
+import type { Role, RuntimeId } from "@aut/core";
+
+export interface ImageInput {
+  /** ファイルパス（PNG）。 */
+  path: string;
+}
+
+export interface CompletionRequest<S extends z.ZodTypeAny | undefined = z.ZodTypeAny | undefined> {
+  role: Role;
+  system: string;
+  prompt: string;
+  images?: ImageInput[];
+  schema?: S;
+  /** スキーマ名（構造化出力のタグ） */
+  schemaName?: string;
+  maxOutputTokens?: number;
+  temperature?: number;
+  runId?: string;
+  episodeId?: string;
+  /** 予算の配分（budget.allocations のキー） */
+  allocation?: string;
+  signal?: AbortSignal;
+}
+
+export interface Usage {
+  input: number;
+  output: number;
+  cached: number;
+}
+
+export interface CompletionResult<T = unknown> {
+  text: string;
+  data: T;
+  usage: Usage;
+  usd: number; // 実費（サブスクは 0）
+  shadowUsd: number; // API 価格換算
+  model: string;
+  runtime: RuntimeId;
+  /** Codex 等で、禁止されたツールの使用を検知したとき */
+  violations?: string[];
+}
+
+/** LLM の実行方式（design §4.1）。単発の生成を共通インタフェースにする。 */
+export interface Runtime {
+  readonly id: RuntimeId;
+  readonly subscription: boolean;
+  complete(req: CompletionRequest, model: string, provider?: string): Promise<Omit<CompletionResult, "data"> & { data?: unknown }>;
+}
+
+export class BudgetExceeded extends Error {
+  constructor(message: string, readonly scope: string) {
+    super(message);
+  }
+}
+
+export class RuntimeViolation extends Error {
+  constructor(message: string, readonly violations: string[]) {
+    super(message);
+  }
+}
+
+export class RateLimited extends Error {
+  constructor(message: string, readonly resetsAt?: string) {
+    super(message);
+  }
+}

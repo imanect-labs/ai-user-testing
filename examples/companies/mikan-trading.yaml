@@ -1,0 +1,41 @@
+# 検証用の小さな会社（verification-strategy §3.3: 6 人・仮想 5 営業日）
+# 部署の意味（対象側の権限ロール・担当業務・その部署だけが知っていること）はここに書く。コードは業種・業務を前提にしない。
+kind: company
+id: mikan-trading
+name: みかん商事（シミュレーション）
+industry: 専門商社
+employees: 6
+departments:
+  sales:                                     # 部長 1 + 一般 2
+    label: 営業部
+    employees: 3
+    head: true
+    responsibilities: [日々の営業活動と、それに伴う経費・休暇・勤怠の申請]
+    head_responsibilities: [部下の申請の承認, 部の予算管理]
+  engineering:                               # 部長 1（異動先）
+    label: 開発部
+    employees: 1
+    head: true
+    responsibilities: [日々の開発業務と、それに伴う経費・休暇・勤怠の申請]
+    head_responsibilities: [部下の申請の承認, 部の予算管理]
+  accounting:
+    label: 経理部
+    employees: 1
+    head: false
+    role: accounting                         # 対象（mikan-works）側の権限ロール。work_catalog[].roles と同じ語彙
+    responsibilities: [経費申請の内容確認と承認, 月末の締め処理]
+    knowledge: [新幹線・電車代の科目は「旅費交通費」。1 万円以上は領収書の添付が必須]
+    llm_priority: 2                          # LLM で動かす社員として優先する
+  hr:
+    label: 人事部
+    employees: 1
+    head: false
+    role: hr
+    responsibilities: [入社・異動・退職の手続き, 休暇の管理]
+    knowledge: [有給休暇は 3 日前までに申請する決まり]
+    llm_priority: 2
+policies:
+  working_hours: "09:00-18:00"
+dynamics:
+  base: { separation_rate_per_year: 0.114, hire_rate_per_year: 0.12, paid_leave_days_per_year: 12.1, work_items_per_person_day: 1.5 }
+  stress_multiplier: { separation: 4.0, transfers: 2.0 }   # テスト目的の加速（報告に明記する）

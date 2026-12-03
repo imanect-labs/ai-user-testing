@@ -1,0 +1,26 @@
+# mikan-works の単発巡回（verification-strategy §3.2 の L2 構成の縮小版）
+kind: scenario
+id: mikan-basic
+target: mikan
+personas: [../personas/mikan-personas.yaml]
+goals:
+  - id: expense
+    goal: 先週の出張でかかった新幹線代 13,500 円の経費を申請したい
+    importance: 0.7
+    facts: [出張したのは先週の火曜日（日帰り）, 新幹線の往復で 13,500 円, 領収書の画像は手元にある]
+    detailed_steps: [ナビの「経費精算」を開く, 「新規申請」を押す, 日付・科目（旅費交通費）・金額・備考を入れる, 「申請する」を押す]
+  - id: leave
+    goal: 来月 10 日に有給休暇を取りたいので申請したい
+    importance: 0.5
+    facts: [理由は私用（家族の行事）, 1 日だけ休む]
+    detailed_steps: [ナビの「休暇」を開く, 日付と理由を入れる, 「申請する」を押す]
+  - id: status
+    goal: 自分が出した申請がいまどうなっているか確認したい
+    importance: 0.3
+repeat: 1
+seeds: [1]
+max_steps: 20
+concurrency: 1
+accounts: provision
+role: member
+control_runs: true

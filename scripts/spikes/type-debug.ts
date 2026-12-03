@@ -1,0 +1,18 @@
+import { PersonaBehavior, Rng, TargetDef } from "../../packages/core/src/index.ts";
+import { BrowserSession, closeSharedBrowser } from "../../packages/browser/src/index.ts";
+import { startMikan } from "../../fixtures/mikan-works/src/index.ts";
+const m = await startMikan({ port: 0, defects: ["BUG-01"], testToken: "tt" });
+const h = { "content-type": "application/json", "x-test-token": "tt" };
+await fetch(`${m.url}/__test/tenants`, { method: "POST", headers: h, body: JSON.stringify({ tenant_id: "t", name: "t" }) });
+await fetch(`${m.url}/__test/users`, { method: "POST", headers: h, body: JSON.stringify({ tenant_id: "t", username: "u", password: "p", display_name: "x", department: "営業部", role: "member" }) });
+const target = TargetDef.parse({ kind: "target", id: "m", base_url: m.url, auth: { login: { form_login: { start: "/login", selectors: { username: "#username", password: "#password", submit: "#login" }, success: { role: "button", name: "アカウントメニューを開く" } } } } });
+const s = new BrowserSession({ target, behavior: PersonaBehavior.parse({ input: "keyboard_only", typing: { error_rate: 0, ime_error_rate: 0 } }), rng: new Rng(1), axe: false });
+await s.start(); await s.login("u", "p"); await s.goto("/expenses/new");
+let o = await s.observe();
+const ref = [...o.view.refs.entries()].find(([, n]) => n.name?.includes("金額"))![0];
+console.log("ref", ref, await s.act({ type: "type", ref, text: "1,200" }));
+console.log("value", await s.page.locator("#amount").inputValue());
+o = await s.observe();
+console.log(o.view.text.split("\n").filter((l) => l.includes("金額")).join("\n"));
+const L = o.raw.split("\n"); const i = L.findIndex((l) => l.includes("textbox \"金額")); console.log(L.slice(i, i + 3).join("\n"));
+await s.close(); await closeSharedBrowser(); await m.close();

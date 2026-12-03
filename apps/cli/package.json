@@ -1,0 +1,26 @@
+{
+  "name": "@aut/cli",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@aut/core": "workspace:*",
+    "@aut/store": "workspace:*",
+    "@aut/scenario": "workspace:*",
+    "@aut/analysis": "workspace:*",
+    "@aut/report": "workspace:*",
+    "@aut/sim": "workspace:*",
+    "@aut/persona": "workspace:*",
+    "@aut/runtime": "workspace:*",
+    "@aut/server": "workspace:*",
+    "commander": "^12.1.0",
+    "@aut/browser": "workspace:*",
+    "@aut/target": "workspace:*",
+    "zod": "^4.1.0"
+  }
+}

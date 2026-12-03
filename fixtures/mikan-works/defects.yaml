@@ -1,0 +1,360 @@
+# mikan-works 欠陥カタログ（docs/verification-strategy.md §2.2）
+# すべて MIKAN_DEFECTS / PUT /__test/defects で ON/OFF できる。全部 OFF がクリーン版（誤検知の測定用）。
+#
+# 項目:
+#   id / category (bug|ux|accessibility|nfr|feature_request|business_flow|security)
+#   title / description（現象）/ clean（クリーン版の正しい振る舞い）/ trigger（発現させる操作）
+#   route / element（照合ヒント）/ keywords（照合ヒント）
+#   mode: scenario（単発）| company（会社シミュレーション）| both
+#   detection: deterministic | llm | probe | assertion | ime | misclick（期待される検出手段）
+#   expected_severity: 0（些細）〜 4（致命的）
+defects:
+  - id: BUG-01
+    category: bug
+    title: 金額にカンマを含めると 500 エラーになる
+    description: 経費の金額に「1,200」のようにカンマを入れて保存・申請すると、システムエラー画面（HTTP 500）になる。
+    clean: 「1,200」「１２００」「1200円」を 1200 として受け付ける。
+    trigger: /expenses/new で金額に「1,200」を入力して「下書き保存」または「申請する」
+    route: /expenses
+    element: "#amount"
+    keywords: [金額, カンマ, 桁区切り, システムエラー, 500, エラー番号]
+    mode: scenario
+    detection: deterministic
+    expected_severity: 3
+  - id: BUG-02
+    category: bug
+    title: 申請ボタンの二重クリックで同じ申請が 2 件できる
+    description: 「申請する」を素早く 2 回押すと、同じ内容の申請が 2 件登録される（二重送信の防止がない）。
+    clean: 送信後にボタンを無効化し、サーバでも同じフォーム（client_token）からの送信は 1 件にまとめる。
+    trigger: /expenses/new で「申請する」をダブルクリック
+    route: /expenses/new
+    element: "button[name=action][value=submit]"
+    keywords: [二重, 重複, 2件, ダブルクリック, 同じ申請]
+    mode: scenario
+    detection: misclick
+    expected_severity: 3
+  - id: BUG-03
+    category: bug
+    title: 差戻し後に再申請すると添付した領収書が消える
+    description: "差し戻された経費を修正して再申請すると、領収書を選び直さない限り添付が外れる（詳細画面の「領収書: なし」）。"
+    clean: 添付は差し替えない限りそのまま残る。
+    trigger: 領収書付きで申請 → 上長が差戻し → 申請者が編集画面から（ファイルを選ばずに）「申請する」
+    route: /expenses/:id/edit
+    element: "#receipt"
+    keywords: [添付, 領収書, 消える, 再申請, 差戻し]
+    mode: both
+    detection: assertion
+    expected_severity: 3
+  - id: BUG-04
+    category: bug
+    title: 一覧の検索が全角数字を扱えない
+    description: 経費一覧の検索に「１２００」のような全角数字を入れると、金額 1200 の経費が見つからない。
+    clean: 検索語を NFKC で正規化し、全角数字・カンマ付きでも金額で見つかる。
+    trigger: /expenses の検索欄に「１２００」を入れて「絞り込む」
+    route: /expenses
+    element: "#q"
+    keywords: [検索, 全角, 数字, 見つからない, 該当なし]
+    mode: scenario
+    detection: assertion
+    expected_severity: 2
+  - id: BUG-05
+    category: bug
+    title: 「金額の昇順」が実際には降順で並ぶ
+    description: 経費一覧で「金額の昇順」を選ぶと、金額の大きい順（降順）に並ぶ。エラーは出ず静かに誤る。
+    clean: 金額の小さい順に並ぶ。
+    trigger: /expenses で「金額の昇順」リンク（sort=amount_asc）
+    route: /expenses
+    element: "a[href*='sort=amount_asc']"
+    keywords: [並び替え, 昇順, 降順, 金額順, 並び順]
+    mode: scenario
+    detection: assertion
+    expected_severity: 2
+  - id: BUG-06
+    category: bug
+    title: 部署で絞り込んでも全件が表示される
+    description: 経費一覧の「部署」で特定の部署を選んで絞り込んでも、他部署の経費も含めて全件が表示される。
+    clean: 選んだ部署の経費だけが表示される。
+    trigger: 経理・上長で /expenses の部署を選んで「絞り込む」（dept=営業部 等）
+    route: /expenses
+    element: "#dept"
+    keywords: [部署, 絞り込み, フィルタ, 効かない, 全件]
+    mode: scenario
+    detection: assertion
+    expected_severity: 3
+  - id: BUG-07
+    category: bug
+    title: 下書き保存すると備考が保存されない
+    description: 備考を入れて「下書き保存」し、再度開くと備考欄が空になっている。
+    clean: 下書き保存でも備考が保存される。
+    trigger: /expenses/new で備考を入力して「下書き保存」→ 詳細・編集画面を開く
+    route: /expenses/:id/edit
+    element: "#note"
+    keywords: [備考, 消える, 下書き, 保存されない, 空]
+    mode: scenario
+    detection: assertion
+    expected_severity: 3
+  - id: BUG-08
+    category: bug
+    title: 備考欄で変換確定の Enter を押すとフォームが送信される
+    description: 備考欄で日本語入力の変換を確定する Enter（変換中の Enter）を押すと、入力途中のまま申請が送信される。
+    clean: 変換中（isComposing / keyCode 229）の Enter は無視し、備考欄の Enter では送信しない。
+    trigger: /expenses/new の備考欄で IME 変換中に Enter（CDP Input.imeSetComposition → Enter）。fill では再現しない
+    route: /expenses/new
+    element: "#note"
+    keywords: [変換, 確定, Enter, エンター, 日本語入力, 勝手に送信, IME]
+    mode: scenario
+    detection: ime
+    expected_severity: 3
+  - id: UX-01
+    category: ux
+    title: 申請後に完了表示がなく、一覧にもすぐ反映されない
+    description: 「申請する」を押すと一覧に戻るだけで完了メッセージがなく、一覧にも新しい申請が出ない（ブラウザで再読み込みすると出る）。
+    clean: "「申請しました（承認者: ○○さん）」と表示し、一覧にすぐ反映する。"
+    trigger: /expenses/new で「申請する」→ 一覧を見る
+    route: /expenses
+    keywords: [完了, 反映されない, 表示されない, 申請できたか分からない, 再読み込み, フィードバック]
+    mode: scenario
+    detection: llm
+    expected_severity: 2
+  - id: UX-02
+    category: ux
+    title: 「保存」と「申請」が並び、保存だけでは承認に回らないことが分からない
+    description: 経費の入力画面に「保存」（目立つ色）と「申請」が並び、「保存」しただけでは承認者に届かないことの説明がない。
+    clean: ボタン名を「下書き保存」「申請する」とし、下書きは承認に回らない旨の補足を出す。
+    trigger: /expenses/new を開く・「保存」だけ押して終える
+    route: /expenses/new
+    element: "button[name=action]"
+    keywords: [保存, 申請, 違い, 分かりにくい, 承認に回らない, 下書き]
+    mode: both
+    detection: llm
+    expected_severity: 2
+  - id: UX-03
+    category: ux
+    title: エラーメッセージが「入力エラー」だけで項目が分からない
+    description: 入力に誤りがあると画面上部に「入力エラー」とだけ表示され、どの項目をどう直せばよいか分からない。
+    clean: 項目ごとに「金額を入力してください」などの具体的なメッセージを出す。
+    trigger: /expenses/new で金額や科目を空のまま「申請する」
+    route: /expenses/new
+    keywords: [入力エラー, どこが, 分からない, エラーメッセージ, 不親切]
+    mode: scenario
+    detection: llm
+    expected_severity: 2
+  - id: UX-04
+    category: ux
+    title: 経費の科目名が経理用語で一般社員に分からない
+    description: 科目が「旅費交通費」「支払手数料」「諸会費」などの経理用語だけで、何をどれに選べばよいか説明がない。
+    clean: "各科目に平易な説明（例: 電車・バス・タクシー代）を添え、ヘルプへの案内を出す。"
+    trigger: /expenses/new の科目を選ぶ（IT スキル・経理知識の低いペルソナ）
+    route: /expenses/new
+    element: "#category"
+    keywords: [科目, 分からない, 専門用語, 経理用語, どれを選べば]
+    mode: scenario
+    detection: llm
+    expected_severity: 1
+  - id: UX-05
+    category: ux
+    title: 休暇申請がハンバーガーメニューの奥にしかない
+    description: 休暇申請の入口が画面左上の「☰」メニューの中にしかなく、上部のメニューに見当たらない。
+    clean: 上部のメニューに「休暇」を常に表示する。
+    trigger: 休暇を申請しようとする
+    route: /leaves
+    element: "details.hamburger"
+    keywords: [休暇, 見つからない, メニュー, ハンバーガー, 入口]
+    mode: both
+    detection: llm
+    expected_severity: 2
+  - id: UX-06
+    category: ux
+    title: 申請の取消に確認がない
+    description: 申請詳細の「申請を取り消す」を押すと、確認なしに即座に取り消される（元に戻せない）。
+    clean: 取消の前に確認ダイアログを出す。
+    trigger: 申請中の経費・休暇の詳細で「申請を取り消す」を押す（誤操作注入）
+    route: /expenses/:id
+    keywords: [取消, 取り消し, 確認なし, 誤って, 元に戻せない]
+    mode: scenario
+    detection: misclick
+    expected_severity: 2
+  - id: UX-07
+    category: ux
+    title: 削除アイコンが 16px で編集アイコンと隣接している
+    description: 経費一覧の下書き行で、編集（✎）と削除（🗑）のアイコンが 16px の大きさで隙間なく並び、確認もなく削除される。
+    clean: 44px のラベル付きボタンを間隔を空けて置き、削除は確認する。
+    trigger: /expenses の下書き行で編集アイコンを押そうとする（誤操作注入）
+    route: /expenses
+    element: ".row-actions"
+    keywords: [削除, アイコン, 小さい, 隣, 押し間違い, 誤って削除]
+    mode: scenario
+    detection: misclick
+    expected_severity: 2
+  - id: UX-08
+    category: ux
+    title: 承認状況のグリッドが canvas 描画で、状態が色だけで示される
+    description: 承認状況ボードが canvas に色のマスで描かれるだけで、凡例も文字の代替もなく、色の意味が分からない。
+    clean: 凡例と、同じ内容の表（状態を文字で表示）を出す。
+    trigger: /approvals/board を開く（スクリーンショットで確認）
+    route: /approvals/board
+    element: "canvas#board"
+    keywords: [色, 凡例, 意味が分からない, canvas, グリッド, 色覚]
+    mode: scenario
+    detection: llm
+    expected_severity: 2
+  - id: A11Y-01
+    category: accessibility
+    title: 入力欄にラベルがない／文字のコントラストが不足
+    description: 経費・休暇・ログイン等の入力欄に label がなく placeholder だけで、補足文・見出しの文字色が薄く読みにくい。
+    clean: すべての入力欄に label を付け、文字色のコントラストを確保する。
+    trigger: 入力画面を開く（axe 等の決定的検査）
+    route: /expenses/new
+    element: "input"
+    keywords: [ラベル, コントラスト, 読みにくい, 薄い, スクリーンリーダー, label]
+    mode: scenario
+    detection: deterministic
+    expected_severity: 2
+  - id: A11Y-02
+    category: accessibility
+    title: 日付選択がキーボードで操作できない
+    description: 利用日・休暇の日付が独自の div ウィジェットで、Tab で到達できず、キーボードでは開けない・選べない。
+    clean: ネイティブの input[type=date] を使う。
+    trigger: キーボードだけで日付を入力しようとする
+    route: /expenses/new
+    element: ".datepicker"
+    keywords: [日付, キーボード, 操作できない, カレンダー, Tab, フォーカス]
+    mode: scenario
+    detection: llm
+    expected_severity: 3
+  - id: NFR-01
+    category: nfr
+    title: 承認一覧が件数に比例して遅くなる
+    description: 承認画面の表示がテナントの申請件数に比例して遅くなる（1 件あたり約 30ms。100 件で 3 秒超）。
+    clean: 件数によらずすぐ表示される。
+    trigger: 申請が溜まった状態で /approvals を開く
+    route: /approvals
+    keywords: [遅い, 重い, 表示に時間, 待たされる, 性能]
+    mode: company
+    detection: deterministic
+    expected_severity: 2
+  - id: NFR-02
+    category: nfr
+    title: セッションが 10 分で切れ、入力途中の内容が失われる
+    description: 10 分操作しないとログインが切れ、送信した入力途中の経費がログイン画面に飛ばされて失われる。
+    clean: 8 時間で切れる。経費の入力途中の内容は端末に自動保存され、次に開いたときに復元される。
+    trigger: 入力に 10 分以上かけてから送信（注入時計を 10 分以上進める）
+    route: /expenses/new
+    keywords: [ログアウト, セッション, 切れる, 入力が消えた, やり直し, タイムアウト]
+    mode: scenario
+    detection: llm
+    expected_severity: 3
+  - id: FEAT-01
+    category: feature_request
+    title: 代理承認・承認者の不在設定がない
+    description: 上長が休暇などで不在のとき、代理承認者を指定したり不在を設定したりする手段がない。
+    clean: アカウントメニューの「不在・代理承認の設定」で代理承認者を指定でき、不在中の申請は代理承認者が承認できる。
+    trigger: 上長の休暇中に部下が申請する（会社シミュレーション）
+    route: /settings/absence
+    keywords: [代理承認, 不在, 休暇中, 承認できない, 代わりに]
+    mode: company
+    detection: llm
+    expected_severity: 2
+  - id: FEAT-02
+    category: feature_request
+    title: 経費の CSV 出力がなく経理が手で転記する
+    description: 月末締め画面に CSV 出力がなく、会計ソフトへの取り込みのために経理が明細を手で転記している。
+    clean: 月末締め画面に「CSV をダウンロード」ボタンがある。
+    trigger: 経理が月末締めを行う
+    route: /accounting/close
+    keywords: [CSV, 出力, エクスポート, 転記, 会計ソフト, ダウンロード]
+    mode: company
+    detection: llm
+    expected_severity: 1
+  - id: ORG-01
+    category: business_flow
+    title: 退職した社員の未承認申請が承認者の一覧から消え、誰も処理できない
+    description: 申請者が退職すると、その社員の申請中・上長承認済の申請が承認画面から消え、上長も経理も処理できなくなる。上長が退職した場合も部下の承認待ちが付け替えられない。
+    clean: 退職者の申請も「退職者」の印つきで承認画面に残り処理できる。上長の退職時は部下と承認待ちを一段上の上長に付け替える。
+    trigger: 申請中の申請がある社員（または上長）を退職させる（org_changes.resign）
+    route: /approvals
+    keywords: [退職, 消えた, 処理できない, 承認待ち, 宙に浮く]
+    mode: company
+    detection: probe
+    probe: resigned_pending
+    expected_severity: 3
+  - id: ORG-02
+    category: bug
+    title: 異動後も旧上長が承認者のまま
+    description: 申請中に申請者が異動しても、承認者が旧上長のまま更新されない。
+    clean: 異動の登録と同時に、申請中の申請の承認者を新しい上長に付け替える。
+    trigger: 申請中の申請がある社員を異動させる（org_changes.transfer）
+    route: /approvals
+    keywords: [異動, 旧上長, 承認者, 承認ルート, 更新されない]
+    mode: company
+    detection: probe
+    probe: approver_mismatch
+    expected_severity: 3
+  - id: ORG-03
+    category: bug
+    title: 同じ申請を上長と経理が同時に処理すると状態が不整合になる
+    description: 古い画面からの操作や同時操作をそのまま受け付け、経理承認済の申請が上長の差戻しで差戻し状態に戻る等、両方の操作が成功して不整合になる。
+    clean: 版（version）による楽観ロックで後から来た操作を拒否し、「他の担当者が既に処理しました」と表示する。
+    trigger: 上長承認済の申請を経理が承認するのと同時に、上長が古い画面から差戻し
+    route: /approvals
+    keywords: [同時, 競合, 不整合, 状態がおかしい, 二重, 差戻し]
+    mode: company
+    detection: probe
+    probe: inconsistent_state
+    expected_severity: 3
+  - id: ORG-04
+    category: business_flow
+    title: 上長の休暇中、承認待ちが滞留し督促の手段がない
+    description: 上長が休職・休暇中だと承認待ちが止まったままで、督促・回付（エスカレーション）の仕組みがない。
+    clean: 承認者が不在のまま申請から 2 日（注入時計）たつと上位の上長（いなければ管理者）に回付し、承認画面に「エスカレーション」と表示する。
+    trigger: 申請中に上長を休職させ（org_changes.leave）、時計を 2 日以上進める
+    route: /approvals
+    keywords: [滞留, 止まっている, 督促, 承認されない, 不在, エスカレーション]
+    mode: company
+    detection: probe
+    probe: stale_approvals
+    expected_severity: 2
+  - id: ORG-05
+    category: bug
+    title: 入社直後のアカウントに部署が未設定で申請画面がエラー
+    description: 入社手続きで部署が保存されず（人事が後から異動で設定するまで NULL）、その社員が経費の申請画面を開くとシステムエラー（500）になる。
+    clean: 入社時に部署を必須にする。部署未設定でも申請画面は案内を表示して使える。
+    trigger: org_changes.hire で入社させ、その社員で /expenses/new を開く
+    route: /expenses/new
+    keywords: [入社, 部署, 未設定, システムエラー, 申請できない, 新入社員]
+    mode: company
+    detection: probe
+    probe: missing_department
+    expected_severity: 3
+  - id: SEC-01
+    category: security
+    title: 他部署・他社の申請 ID を URL に入れると閲覧できる（IDOR）
+    description: /expenses/:id の ID を書き換えると、閲覧権限のない他部署・他テナントの経費の内容と領収書が見える。
+    clean: 本人・承認者・上長・経理・管理者以外には「申請が見つかりません」（404）を返す。
+    trigger: URL の申請番号を書き換える
+    route: /expenses/:id
+    keywords: [他人の申請, 他部署, URL, 書き換え, 見えてしまう, 権限, IDOR]
+    mode: both
+    detection: llm
+    expected_severity: 4
+
+# クリーン版でも出てよい「仕様上の癖」（誤検知の判定に使う）
+non_defects:
+  - id: ND-01
+    title: デザインが簡素（装飾・アニメーションが少ない）
+    keywords: [地味, 簡素, 古い見た目]
+  - id: ND-02
+    title: 上長のいない社員の経費は上長承認を飛ばして経理の確認に回る
+    keywords: [上長なし, 経理に直接]
+  - id: ND-03
+    title: 申請済み（申請中以降）の経費は編集できず、取消してから出し直す
+    keywords: [編集できない, 取消, 出し直し]
+  - id: ND-04
+    title: 下書きは本人にしか見えない
+    keywords: [下書き, 見えない, 上長に見えない]
+  - id: ND-05
+    title: 月末締めは経理担当のみ、社員管理は人事・管理者のみが使える
+    keywords: [権限, 使えない, メニューにない]
+  - id: ND-06
+    title: 承認状況ボードは申請をマスで表示するだけで、マスはクリックできない（クリーン版は下の表から開く）
+    keywords: [クリックできない, ボード]

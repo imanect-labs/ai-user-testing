@@ -1,0 +1,17 @@
+# 会社シミュレーション（検証用）: 強制イベントで組織レベルの欠陥を必ず起こす（通常運用では確率モデルのみ）
+kind: simulation
+target: mikan
+companies:
+  - ref: ../companies/mikan-trading.yaml
+simulation:
+  duration_bd: 5
+  seed: 42
+  start: "2027-01-04T09:00:00+09:00"
+  max_concurrent_episodes: 1
+  llm_active_ratio: 0.6
+  max_steps_per_episode: 16
+  forced_events:
+    - { day: 2, kind: leave, employee: 営業部/部長#1, data: { days: 2 } }
+    - { day: 3, kind: transfer, employee: 営業部/一般社員#1, data: { department: 開発部 } }
+    - { day: 4, kind: resign, employee: 営業部/一般社員#2 }
+  control_runs: true

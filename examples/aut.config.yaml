@@ -1,0 +1,46 @@
+# ai-user-testing の全体設定の例。秘密は *_env / file でだけ参照する（requirements FR-11）。
+version: 1
+storage: { dir: ~/.aut, retention_days: 30 }
+server: { host: 127.0.0.1, port: 4870 }
+targets:
+  - targets/mikan.yaml            # 検証用の仮想 Web アプリ（欠陥を仕込んだ勤怠・経費精算）
+default_target: mikan
+llm:
+  providers:
+    anthropic: { kind: anthropic, api_key: { env: ANTHROPIC_API_KEY } }
+    openai: { kind: openai, api_key: { env: OPENAI_API_KEY }, api: responses }
+    openrouter: { kind: openai_compatible, base_url: https://openrouter.ai/api/v1, api_key: { env: OPENROUTER_API_KEY }, api: chat }
+  runtimes:
+    codex:
+      enabled: true
+      auth: chatgpt                 # 利用者本人の ChatGPT ログイン（CODEX_HOME=~/.aut/codex-home codex login を一度だけ）
+      codex_home: ~/.aut/codex-home
+      max_concurrency: 1
+      loop: harness                 # ループ方式 A（design §4.1.1）
+  roles:                            # 既定: すべて Codex（ChatGPT ログイン）
+    actor:       { runtime: codex, model: gpt-6-luna }
+    deliberate:  { runtime: codex, model: gpt-6-luna, batch: true }
+    converse:    { runtime: codex, model: gpt-6-luna, batch: true }
+    analyst:     { runtime: codex }
+    verifier:    { runtime: codex }
+    dedup:       { runtime: codex, model: gpt-6-luna }
+    persona_gen: { runtime: codex }
+    worldbuild:  { runtime: codex }
+  profiles:
+    dev-eval:                       # 開発時の検証: Haiku（Anthropic の API キー）
+      all: { runtime: native, provider: anthropic, model: claude-haiku-5-5 }
+    openai-api:                     # OpenAI の API キーで自前ループ（このリポジトリの CI・クラウド検証で使用）
+      all: { runtime: native, provider: openai, model: gpt-6-luna }
+    codex-api:                      # Codex を API キーで（ChatGPT ログインが無い環境の検証用）
+      all: { runtime: codex, model: gpt-6-luna }
+budget:
+  monthly_usd: 100
+  daily_usd: 8
+  per_run_usd: 5
+  on_exceed: pause
+  allocations: { target_llm: 40, dev_eval: 50, reserve: 10 }
+report:
+  sinks:
+    - { type: markdown, dir: ./reports }
+    - { type: json, dir: ./reports }
+  approval: { caution_confidence: 0.7, caution_severity_spread: 2 }

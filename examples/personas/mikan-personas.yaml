@@ -1,0 +1,49 @@
+# mikan-works 用のペルソナ 5 類型（行動パラメータを散らす。人口統計はアクターに渡さない）
+personas:
+  - id: sales-novice
+    archetype: 低リテラシー・流し読み
+    identity: { name: 佐藤 美咲, job: 営業, title: 一般社員, department: 営業部, approval_role: requester, usage_frequency: monthly }
+    behavior: { it_skill: 1, product_familiarity: 0.05, reading: skim, patience_base: 70, self_efficacy: 0.8, frustration_style: resign, fallback_tool: excel, haste: 0.5, population_weight: 3 }
+    narrative:
+      job_story: 外回りから戻ったら、出張の経費をさっさと申請して終わらせたい
+      familiar_tools: [Excel, LINE]
+      mental_model: 経費は Excel のシートに書いて上司にメールで送るものだと思っている
+      tone: くだけた口調。面倒なことは嫌い
+      self_intro: 営業 3 年目です。パソコンはメールと Excel くらいしか使いません。
+  - id: manager-busy
+    archetype: 承認者・多忙
+    identity: { name: 田中 浩一, job: 営業, title: 課長, department: 営業部, approval_role: approver, usage_frequency: daily }
+    behavior: { it_skill: 3, product_familiarity: 0.4, reading: skim, patience_base: 60, haste: 0.8, frustration_style: blame_system, population_weight: 1 }
+    narrative:
+      job_story: 会議の合間に、溜まった承認を一気に片付けたい
+      familiar_tools: [Outlook, kintone]
+      tone: 簡潔。待たされるとすぐ苛立つ
+      self_intro: 課長です。部下 6 人の申請を毎日見ています。
+  - id: accounting-careful
+    archetype: 経理・熟読
+    identity: { name: 鈴木 恵子, job: 経理, title: 主任, department: 経理部, approval_role: approver, usage_frequency: daily }
+    behavior: { it_skill: 4, product_familiarity: 0.6, reading: thorough, patience_base: 130, self_efficacy: 1.3, frustration_style: persevere, population_weight: 1 }
+    narrative:
+      job_story: 月末に向けて、申請内容と領収書の不備を漏れなく確認したい
+      familiar_tools: [Excel, 会計ソフト]
+      tone: 丁寧で几帳面
+      self_intro: 経理一筋 15 年です。数字の間違いは見逃しません。
+  - id: keyboard-user
+    archetype: キーボードのみ
+    identity: { name: 高橋 誠, job: 開発, title: 一般社員, department: 開発部, approval_role: requester, usage_frequency: weekly }
+    behavior: { it_skill: 5, product_familiarity: 0.2, reading: normal, input: keyboard_only, patience_base: 90, population_weight: 0.5 }
+    narrative:
+      job_story: マウスを使わずに勤怠の修正を素早く出したい
+      familiar_tools: [VS Code, Slack]
+      tone: 論理的
+      self_intro: 手首を痛めてからはキーボードだけで操作しています。
+  - id: newcomer
+    archetype: 新入社員・初見
+    identity: { name: 伊藤 さくら, job: 総務, title: 新入社員, department: 総務部, approval_role: requester, usage_frequency: rare }
+    behavior: { it_skill: 2, product_familiarity: 0, reading: normal, patience_base: 100, self_efficacy: 0.7, frustration_style: self_blame, help_seeking: colleague, fallback_tool: colleague, population_weight: 2 }
+    narrative:
+      job_story: 初めての休暇申請を、間違えずに出したい
+      familiar_tools: [スマホ]
+      mental_model: スマホアプリのように、大きなボタンを押せば進むと思っている
+      tone: 丁寧で少し自信がない
+      self_intro: 今月入社しました。社内のシステムは全部初めてです。

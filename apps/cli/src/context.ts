@@ -1,0 +1,27 @@
+import { dirname, resolve } from "node:path";
+import { existsSync } from "node:fs";
+import { type LoadedConfig, loadConfig, AutConfig, readYaml, parseWith } from "@aut/core";
+import { Store } from "@aut/store";
+import { Llm } from "@aut/runtime";
+
+export interface Ctx {
+  loaded: LoadedConfig;
+  store: Store;
+  llm: Llm;
+}
+
+/** 設定を読み、保存先と LLM を用意する。 */
+export function openContext(configPath: string | undefined, profile?: string): Ctx {
+  const path = resolve(configPath ?? process.env.AUT_CONFIG ?? "aut.config.yaml");
+  let loaded: LoadedConfig;
+  if (existsSync(path)) loaded = loadConfig(path);
+  else loaded = { path, dir: dirname(path), config: parseWith(AutConfig, {}, "(既定)"), targets: {} };
+  if (profile) loaded.config.profile = profile;
+  const store = new Store(process.env.AUT_STORAGE ?? loaded.config.storage.dir);
+  const llm = new Llm(loaded.config, store);
+  return { loaded, store, llm };
+}
+
+export function readDef<T>(schema: { safeParse: (d: unknown) => { success: boolean } } & import("zod").ZodTypeAny, file: string): T {
+  return parseWith(schema, readYaml(resolve(file)), file) as T;
+}

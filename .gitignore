@@ -1,0 +1,12 @@
+node_modules/
+.aut/
+reports/runs/
+*.log
+.env
+.env.*
+!.env.example
+coverage/
+tmp/
+examples/reports/
+reports/*.md
+reports/*.json

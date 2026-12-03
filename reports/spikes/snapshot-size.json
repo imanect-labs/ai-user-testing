@@ -1,0 +1,70 @@
+{
+  "measured_at": "2026-12-01T15:02:36.672Z",
+  "pages": [
+    {
+      "path": "/",
+      "full_chars": 1550,
+      "full_tokens": 482,
+      "human_chars": 633,
+      "human_tokens": 365,
+      "refs": 22,
+      "hidden_below": 0
+    },
+    {
+      "path": "/expenses",
+      "full_chars": 1554,
+      "full_tokens": 473,
+      "human_chars": 651,
+      "human_tokens": 352,
+      "refs": 24,
+      "hidden_below": 0
+    },
+    {
+      "path": "/expenses/new",
+      "full_chars": 1514,
+      "full_tokens": 477,
+      "human_chars": 595,
+      "human_tokens": 322,
+      "refs": 21,
+      "hidden_below": 0
+    },
+    {
+      "path": "/leaves",
+      "full_chars": 1230,
+      "full_tokens": 393,
+      "human_chars": 548,
+      "human_tokens": 319,
+      "refs": 21,
+      "hidden_below": 0
+    },
+    {
+      "path": "/approvals",
+      "full_chars": 1041,
+      "full_tokens": 337,
+      "human_chars": 460,
+      "human_tokens": 267,
+      "refs": 16,
+      "hidden_below": 0
+    },
+    {
+      "path": "/approvals/board",
+      "full_chars": 876,
+      "full_tokens": 273,
+      "human_chars": 414,
+      "human_tokens": 231,
+      "refs": 14,
+      "hidden_below": 0
+    },
+    {
+      "path": "/help",
+      "full_chars": 1547,
+      "full_tokens": 461,
+      "human_chars": 701,
+      "human_tokens": 353,
+      "refs": 26,
+      "hidden_below": 0
+    }
+  ],
+  "canvasClick": "ok（canvas \"\"）",
+  "ime": "変換確定の Enter で画面遷移した（http://127.0.0.1:4900/expenses）"
+}

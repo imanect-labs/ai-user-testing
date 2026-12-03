@@ -1,0 +1,90 @@
+# ai-user-testing
+
+[English](README.md)
+
+ペルソナを持った AI に実際のブラウザで Web アプリを使わせ、その思考と行動の記録を事後に分析して、課題を体系的に取り出すフレームワーク。
+取り出すのは、UX の問題・バグ・アクセシビリティ・機能提案・非機能要件の指摘です。
+結果は Markdown / JSON の報告書に出します。GitHub の Issue にも出せますが、**Web UI で人が承認したものだけ**です。
+
+B2B 向けには**会社シミュレーション**があります。仮想の会社（部署・上長関係・方針）を宣言的に定義すると、社員エージェントが仮想の営業日の中で日常業務として製品を使います。
+「上長の休暇中に承認が止まる」「異動後も承認者が旧上長のまま」のような、組織と時間の中でしか起きない問題を見つけます。
+
+> **状態: 初期版（v0.1）。** 同梱のデモアプリに対しては一通り動き、中核は LLM を使わないテストで検証しています。
+> 粗い部分や互換性のない変更がありえます。実装状況は [docs/implementation-status.md](docs/implementation-status.md)。
+
+## 使い方
+
+詳しくは [docs/usage.md](docs/usage.md)（使い方）と [docs/how-it-works.md](docs/how-it-works.md)（仕組み・図解）。
+
+```bash
+pnpm install
+pnpm exec playwright install chromium
+
+# 検証用の仮想アプリ（勤怠・経費精算）。欠陥 28 件を個別に ON/OFF でき、誤検知の測定用に欠陥でない仕様も 6 件ある
+export MIKAN_TEST_TOKEN=mikan-test-token   # テスト API の合言葉（アプリとターゲット定義の secrets の両方が読む）
+MIKAN_DEFECTS=all pnpm mikan &              # MIKAN_DEFECTS=none でクリーン版
+
+# 単発モード（ペルソナ × 目的）。-p でモデルの組み合わせを切り替える
+pnpm aut -c examples/aut.config.yaml -p openai-api run scenario examples/scenarios/mikan-basic.yaml
+
+# 会社シミュレーション（6 人・仮想 5 営業日。休暇・異動・退職を強制イベントで起こす）
+pnpm aut -c examples/aut.config.yaml -p openai-api sim examples/scenarios/mikan-company.yaml
+
+# Web UI（実行・リプレイ・会社ビュー・承認待ち・費用）。起票は承認待ちの「承認して起票」からだけ行う
+pnpm aut -c examples/aut.config.yaml serve
+```
+
+- 既定のランタイムは **Codex（ChatGPT ログイン）**。一度だけ `CODEX_HOME=~/.aut/codex-home codex login` を実行する。
+- `-p openai-api` は OpenAI の API キー、`-p dev-eval` は Anthropic の API キー（Haiku）での自前ループ。
+- 実行のたびに `reports/` に Markdown / JSON の報告書が出る（承認不要）。GitHub の起票先を `report.sinks` に書くと、課題が**承認待ち**に積まれる。
+- 主なコマンド: `aut runs`、`aut analyze <runId>`（分析だけやり直す）、`aut report build|export|sync`、`aut config validate|schema`。
+
+## 安全に使うために
+
+- **自分が管理している、または試験の許可を得たシステムにだけ使う。** 本ツールは実際のブラウザを操作します。ターゲット定義しだいで、テナント・アカウント・データの作成や組織の変更も行います。検証環境で使ってください。
+- **AI 被験者は Issue を起票しない。** GitHub への書き込みは一つの経路だけで、Web UI で人が承認したときに限られます。セキュリティ関連の課題は、公開リポジトリには起票しません。
+- **秘密情報**（API キー・テスト用トークン・アカウントのパスワード）は、環境変数かファイルでだけ参照します。ログインはハーネスが入力するので、AI 被験者はパスワードを見ません。
+- **サブスクのログインは本人のもの。** Codex（ChatGPT ログイン）と Claude Code のランタイムは、利用者本人のアカウントで手元で動きます。各社の利用規約に従ってください。他人へのサービスとして提供しないでください。
+  - Claude Code ランタイムは既定で無効です。
+  - Claude Code ランタイムが使う `@anthropic-ai/claude-agent-sdk` は任意の依存で、Anthropic の商用利用規約で提供されます。
+- **AI の所見は仮説です。** 根拠のステップ・スクリーンショット・確信度が付きます。人が確認してから扱ってください。
+
+## 構成
+
+| ディレクトリ | 内容 |
+| --- | --- |
+| `packages/core` | 型・スキーマ（設定・ターゲット定義・ペルソナ・会社・シナリオ・イベント） |
+| `packages/store` | イベントログ（JSONL）＋ SQLite の索引・台帳・Issue ミラー |
+| `packages/runtime` | LLM ランタイム（Codex / 自前ループ / Claude Code / opencode）、予算、モック |
+| `packages/browser` | Playwright ハーネス（観測の人間化・行動モデル・IME・座標操作・MCP） |
+| `packages/target` | ターゲット定義の解釈器（HTTP 手順・ログイン・ポーリング・プローブ） |
+| `packages/actor` | ハーネス主導のエピソード実行 |
+| `packages/scenario` | 単発モード、決定的再生 |
+| `packages/analysis` | シグナル → 原因分類 → 所見 → 検証 → 重大度 → クラスタ |
+| `packages/report` | 内部と GitHub の二重照合による重複判定、承認必須の起票、報告書 |
+| `packages/persona` | 2 段階のペルソナ生成と多様性検査 |
+| `packages/sim` | 会社シミュレーション（仮想時計・GM・社員・Observer・エンジン） |
+| `apps/cli`, `apps/server` | CLI と Web UI |
+| `fixtures/mikan-works` | 欠陥を仕込んだ仮想 Web アプリと欠陥カタログ |
+| `examples/` | 設定・ターゲット定義・ペルソナ・シナリオ・会社の例 |
+
+検証: `pnpm typecheck && pnpm test`（LLM を使わないテスト。API キー不要）。開発への参加は [CONTRIBUTING.md](CONTRIBUTING.md)、脆弱性の報告は [SECURITY.md](SECURITY.md)。
+
+## ドキュメント
+
+| 文書 | 内容 |
+| --- | --- |
+| [docs/usage.md](docs/usage.md) | 使い方 |
+| [docs/how-it-works.md](docs/how-it-works.md) | 仕組み（図解） |
+| [docs/implementation-status.md](docs/implementation-status.md) | 実装状況と実測結果 |
+| [docs/draft.md](docs/draft.md) | 初期の構想（原文） |
+| [docs/requirements.md](docs/requirements.md) | 要件定義書 |
+| [docs/design.md](docs/design.md) | 設計書 |
+| [docs/verification-strategy.md](docs/verification-strategy.md) | 検証戦略 |
+| [docs/research.md](docs/research.md) | 調査の索引・統合要約・設計判断の対応表 |
+| [docs/research/](docs/research/) | 詳細調査 |
+| [reports/spikes/](reports/spikes/) | 初期スパイクの実測 |
+
+## ライセンス
+
+[Apache License 2.0](LICENSE)

@@ -1,0 +1,303 @@
+# examples/targets/mikan.yaml
+# 検証用の仮想 Web アプリ mikan-works（勤怠・経費精算 SaaS。欠陥フラグ付き）のターゲット定義。
+# 起動: MIKAN_DEFECTS=all MIKAN_TEST_TOKEN=mikan-test-token pnpm mikan
+kind: target
+id: mikan
+base_url: http://127.0.0.1:4900
+allowed_origins: [http://127.0.0.1:4900]
+
+# テンプレートの {{secrets.<名前>}} に入る値（環境変数かファイルでだけ渡す）
+secrets:
+  test_token: { env: MIKAN_TEST_TOKEN } # テスト API の X-Test-Token。mikan-works の起動時と同じ値
+
+version:
+  fingerprint: { url: "{{base_url}}/help" }
+
+# 対象の時計を仮想時刻に合わせられる（滞留日数・締め・セッション期限を仮想時刻で試せる）
+server_clock:
+  mode: injectable
+  set:
+    method: PUT
+    url: "{{base_url}}/__test/clock"
+    headers: { X-Test-Token: "{{secrets.test_token}}" }
+    body: { now: "{{virtual_now}}" }
+
+vision_required: ["/approvals/board"] # canvas で描かれた承認状況ボード
+
+# 固定アカウント（MIKAN_DEMO=1 で起動したときのデモテナント「みかん商事」）
+accounts:
+  - { id: demo-member, username: tanaka, password: mikan123, role: member }
+  - { id: demo-manager, username: eigyo-bucho, password: mikan123, role: manager }
+  - { id: demo-accounting, username: keiri, password: mikan123, role: accounting }
+  - { id: demo-hr, username: jinji, password: mikan123, role: hr }
+
+auth:
+  login:
+    form_login:
+      start: "{{base_url}}/login"
+      selectors: { username: "#username", password: "#password", submit: "#login" }
+      success: { role: button, name: アカウントメニューを開く }
+  api_session:
+    cookie_session: {}
+
+provisioning:
+  tenant_prefix: aut-
+  tenants: { max_active: 5, max_per_run: 3, after_run: delete }
+  org_change_latency: immediate
+  company:
+    - http:
+        method: POST
+        url: "{{base_url}}/__test/tenants"
+        headers: { X-Test-Token: "{{secrets.test_token}}" }
+        body: { tenant_id: "{{company.tenant_id}}", name: "{{company.name}}" }
+        expect: { status: [200, 201] }
+  employee:
+    - http:
+        method: POST
+        url: "{{base_url}}/__test/users"
+        headers: { X-Test-Token: "{{secrets.test_token}}" }
+        body:
+          tenant_id: "{{company.tenant_id}}"
+          username: "{{employee.username}}"
+          password: "{{employee.password}}"
+          display_name: "{{employee.display_name}}"
+          department: "{{employee.department}}"
+          role: "{{employee.role}}"
+          manager_username: "{{employee.manager_username}}"
+        expect: { status: 201 }
+        extract: { employee.target_id: "$.id" }
+    # 初期データ: 一般社員は「申請中」の経費を 1 件持った状態で始める（使い込まれた会社。design §7a.3）
+    - http:
+        when: "{{employee.role}} == member"
+        method: POST
+        url: "{{base_url}}/__test/requests"
+        headers: { X-Test-Token: "{{secrets.test_token}}" }
+        body: { tenant_id: "{{company.tenant_id}}", username: "{{employee.username}}", category: 旅費交通費, amount: 4280, note: 先週の客先訪問の交通費 }
+        expect: { status: 201 }
+        optional: true
+  org_changes:
+    hire:
+      - http:
+          method: POST
+          url: "{{base_url}}/__test/org-change"
+          headers: { X-Test-Token: "{{secrets.test_token}}" }
+          body:
+            tenant_id: "{{company.tenant_id}}"
+            kind: hire
+            username: "{{employee.username}}"
+            password: "{{employee.password}}"
+            display_name: "{{employee.display_name}}"
+            department: "{{employee.department}}"
+            role: "{{employee.role}}"
+            manager_username: "{{employee.manager_username}}"
+          expect: { status: 200 }
+    transfer:
+      - http:
+          method: POST
+          url: "{{base_url}}/__test/org-change"
+          headers: { X-Test-Token: "{{secrets.test_token}}" }
+          body:
+            tenant_id: "{{company.tenant_id}}"
+            kind: transfer
+            username: "{{employee.username}}"
+            department: "{{employee.department}}"
+            manager_username: "{{employee.manager_username}}"
+          expect: { status: 200 }
+    resign:
+      - http:
+          method: POST
+          url: "{{base_url}}/__test/org-change"
+          headers: { X-Test-Token: "{{secrets.test_token}}" }
+          body: { tenant_id: "{{company.tenant_id}}", kind: resign, username: "{{employee.username}}" }
+          expect: { status: 200 }
+    leave:
+      - http:
+          method: POST
+          url: "{{base_url}}/__test/org-change"
+          headers: { X-Test-Token: "{{secrets.test_token}}" }
+          body: { tenant_id: "{{company.tenant_id}}", kind: leave, username: "{{employee.username}}" }
+          expect: { status: 200 }
+  teardown:
+    - http:
+        method: DELETE
+        url: "{{base_url}}/__test/tenants/{{company.tenant_id}}"
+        headers: { X-Test-Token: "{{secrets.test_token}}" }
+        expect: { status: 204 }
+
+events:
+  - polling:
+      name: my_approvals # 自分が承認・差戻しできる申請が届いた
+      as: self
+      url: "{{base_url}}/api/me/approvals"
+      interval_sec: 60
+      items: "$[*]"
+      key: "$.id"
+      emit: { type: approval.request, wake: self }
+
+probes:
+  - name: resigned_pending
+    as: anon
+    request:
+      method: GET
+      url: "{{base_url}}/__test/probe/resigned_pending?tenant_id={{company.tenant_id}}"
+      headers: { X-Test-Token: "{{secrets.test_token}}" }
+    describe: "退職者が関わる承認待ちを誰も処理できない: No.{{item.request_id}} {{item.title}}（申請者 {{item.requester}}・承認者 {{item.approver}}）"
+    category: business_flow
+    severity: 3
+  - name: approver_mismatch
+    as: anon
+    request:
+      method: GET
+      url: "{{base_url}}/__test/probe/approver_mismatch?tenant_id={{company.tenant_id}}"
+      headers: { X-Test-Token: "{{secrets.test_token}}" }
+    describe: "承認者が申請者の現在の上長と違う: No.{{item.request_id}} {{item.title}}（承認者 {{item.approver}}／現在の上長 {{item.current_manager}}）"
+    category: bug
+    severity: 3
+  - name: inconsistent_state
+    as: anon
+    request:
+      method: GET
+      url: "{{base_url}}/__test/probe/inconsistent_state?tenant_id={{company.tenant_id}}"
+      headers: { X-Test-Token: "{{secrets.test_token}}" }
+    describe: "申請の状態が不整合: No.{{item.request_id}} {{item.title}}（{{item.reason}}）"
+    category: bug
+    severity: 3
+    every_sim_hours: 8
+  - name: missing_department
+    as: anon
+    request:
+      method: GET
+      url: "{{base_url}}/__test/probe/missing_department?tenant_id={{company.tenant_id}}"
+      headers: { X-Test-Token: "{{secrets.test_token}}" }
+    describe: "部署が未設定の社員が画面のエラーで申請できていない: {{item.username}}（エラー {{item.errors}} 回）"
+    category: bug
+    severity: 3
+  - name: stale_approvals
+    as: anon
+    request:
+      method: GET
+      url: "{{base_url}}/__test/probe/stale_approvals?tenant_id={{company.tenant_id}}&days=3"
+      headers: { X-Test-Token: "{{secrets.test_token}}" }
+    describe: "承認待ちが 3 日を超えて滞留している: No.{{item.request_id}} {{item.title}}（承認者 {{item.approver}}・{{item.waiting_days}} 日）"
+    category: business_flow
+    severity: 2
+
+# NPC（LLM を使わない社員）が承認待ちを処理する API 手順（design §5.4）。self は社員本人のセッション
+npc_actions:
+  approve:
+    as: self
+    method: POST
+    url: "{{base_url}}/approvals/{{item.id}}/decide"
+    headers: { content-type: application/x-www-form-urlencoded }
+    body: "action=approve&version={{item.version}}&stage={{item.stage}}&comment=&back=/approvals"
+    expect: { status: [200, 302, 303] }
+
+# 社員の「やった」という主張を突き合わせる状態の取得（design §5.8）
+claims_source:
+  as: self
+  url: "{{base_url}}/api/me/requests"
+
+actor:
+  start_url: "{{base_url}}/"
+  bookmarks:
+    ホーム: "{{base_url}}/"
+    経費精算: "{{base_url}}/expenses"
+  blocked:
+    - { url: "/bug-reports/new", reason: 不具合報告の提出は本ツールの報告器が行う }
+    - { url: "/bug-reports", reason: 不具合報告の提出は本ツールの報告器が行う }
+    - { url: "/__test/**", reason: テスト用 API は利用者の操作ではない }
+  language: ja
+  ime: cdp_composition
+  files:
+    receipt: ../../fixtures/mikan-works/assets/receipt.png # 架空の領収書画像（ターゲット定義からの相対パス）
+
+known_limitations: []
+
+knowledge:
+  user:
+    - { url: "{{base_url}}/help", kind: help }
+  # 製品知識（ソース）は渡さない: ソースと defects.yaml は欠陥の正解そのものなので、検出率が水増しされる
+  product: []
+
+work_catalog:
+  - id: submit_expense
+    description: 立て替えた交通費や備品代を、領収書を添えて精算してもらう
+    roles: [any]
+    frequency_per_day: 0.6
+    importance: 0.9
+    detailed_steps:
+      - 上部メニューの「経費精算」を開き、「＋ 経費を申請する」を押す
+      - 利用日・科目・金額・備考を入力し、領収書の画像を添付する
+      - 「申請する」を押し、「申請しました」の表示と一覧に申請が出ていることを確かめる
+  - id: approve_requests
+    description: 部下から届いた経費・休暇・勤怠修正の申請を確認し、承認するか理由を添えて差し戻す
+    roles: [manager, accounting]
+    frequency_per_day: 1.5
+    importance: 0.9
+    detailed_steps:
+      - 上部メニューの「承認」を開く
+      - 申請の内容（件名・金額・備考・領収書）を確認する
+      - 問題なければ「承認」、直してほしい点があれば理由を入力して「差戻し」を押す
+  - id: request_leave
+    description: 有給休暇を取るために、日程と理由を伝えて上長の了承を得る
+    roles: [any]
+    frequency_per_day: 0.1
+    importance: 0.7
+    detailed_steps:
+      - 上部メニューの「休暇」を開く
+      - 開始日・終了日・理由を入力し、「休暇を申請する」を押す
+      - 自分の休暇申請の一覧で状態が「申請中」になっていることを確かめる
+  - id: fix_attendance
+    description: 出退勤の記録を付け忘れた・間違えた日の時刻を正しく直してもらう
+    roles: [any]
+    frequency_per_day: 0.15
+    importance: 0.5
+    detailed_steps:
+      - 上部メニューの「勤怠」を開く
+      - 「打刻の修正を申請する」で対象日・出勤時刻・退勤時刻・理由を入力する
+      - 「修正を申請する」を押し、修正申請の状況に表示されることを確かめる
+  - id: month_end_close
+    description: 月末に今月承認された経費を確認・集計し、会計ソフトに取り込める形にして月を締める
+    roles: [accounting]
+    frequency_per_day: 0.05
+    on: [month_end] # 期間の最終営業日に必ず発生させる
+    importance: 0.8
+    detailed_steps:
+      - 上部メニューの「承認」で経理承認待ちの経費を処理する
+      - 上部メニューの「月末締め」で対象月を選び、合計・部署別・科目別の集計を確認する
+      - 「CSV をダウンロード」で明細を取り出し、「この月を締める」を押す
+  - id: onboard_employee
+    description: 新しく入社した社員が初日から勤怠や経費を使えるよう、アカウントを用意する
+    roles: [hr, admin]
+    frequency_per_day: 0 # 入社の出来事でだけ発生させる
+    on: [org.hire] # 入社が決まったら担当者に発生させる（担当者には組織イベントの知らせも届く）
+    importance: 0.6
+    # 事実のひな形。{{event.*}} は入社の出来事の内容（name・username・password・department・title・role・manager・manager_username）
+    facts:
+      - "入社するのは {{event.name}} さん。配属は {{event.department}}、役割は {{event.title}}、上長は {{event.manager}} さん"
+      - "ユーザー名は {{event.username}}、初期パスワードは {{event.password}} にすると人事で決めてある"
+    detailed_steps:
+      - 上部メニューの「社員管理」を開く
+      - 入社手続きでユーザー名・氏名・初期パスワード・部署・役割・上長を入力し、「入社登録する」を押す
+      - 社員一覧に部署・上長が正しく表示されていることを確かめる
+  - id: transfer_employee
+    description: 異動した社員の所属と上長を新しい組織に合わせ、承認の流れが新しい上長に向くようにする
+    roles: [hr, admin]
+    frequency_per_day: 0.01
+    importance: 0.6
+    detailed_steps:
+      - 上部メニューの「社員管理」を開く
+      - 対象の社員の行で新しい部署と上長を選び、「異動」を押す
+      - 社員一覧で部署と上長が変わったことを確かめる
+  - id: check_request_status
+    description: 自分が出した申請がいまどこまで進んでいるか（承認待ちか、差し戻されたか、精算済みか）を確かめる
+    roles: [any]
+    frequency_per_day: 0.5
+    importance: 0.6
+    detailed_steps:
+      - ダッシュボードの「自分の申請」または「経費精算」の一覧を開く
+      - 申請の状態（申請中・上長承認済・経理承認済・差戻し）を確認する
+      - 差し戻されていれば詳細画面で理由を確認し、修正して再申請する
+
+communication: { channel: internal }
+limits: { max_concurrent_browsers: 2, min_action_interval_ms: 300, daily_actions: 3000 }

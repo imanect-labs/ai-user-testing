@@ -1,0 +1,12 @@
+{
+  "model": "gpt-6-luna",
+  "ms": 11622,
+  "usage": {
+    "input": 6503,
+    "output": 122,
+    "cached": 0
+  },
+  "shadow_usd": 0.0007113000000000001,
+  "violations": [],
+  "text": "{\"intent\":\"申請に必要な金額が不明なため、金額を確認する\",\"action\":\"give_up\",\"confidence\":0.99}"
+}
