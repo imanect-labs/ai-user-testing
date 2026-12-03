@@ -1,0 +1,20 @@
+name: Feature request / 機能要望
+description: Suggest an idea or a new kind of target support. / 機能の提案や、対応したい対象の種類
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / 困っていること
+      description: What are you trying to test, and what gets in the way? / 何を試験したくて、何が障害になっているか
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal / 提案
+      description: How it could work. If it is target-specific, could it be expressed in a target definition instead of core code? / 対象固有の内容なら、本体のコードではなくターゲット定義で表せるか
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives / 他の方法

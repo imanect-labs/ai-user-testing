@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security vulnerability / 脆弱性の報告
+    url: https://github.com/imanect-labs/ai-user-testing/security/advisories/new
+    about: Please report security issues privately. / 脆弱性は非公開で報告してください。

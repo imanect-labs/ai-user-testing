@@ -35,15 +35,17 @@ Requires Node.js ≥ 22.12, pnpm 10, and Chromium for Playwright (`pnpm exec pla
 ```bash
 pnpm install
 
-# A fictional expense/attendance SaaS with 28 switchable defects, plus 6 intentional non-defects
-# for measuring false positives (MIKAN_DEFECTS=none for the clean version)
+# Demo app: a fictional expense/attendance SaaS. 28 switchable defects,
+# plus 6 intentional non-defects to measure false positives.
+# MIKAN_DEFECTS=none runs the clean version.
 export MIKAN_TEST_TOKEN=mikan-test-token
 MIKAN_DEFECTS=all pnpm mikan &
 
 # Single-scenario mode: personas × goals
 pnpm aut -c examples/aut.config.yaml -p openai-api run scenario examples/scenarios/mikan-basic.yaml
 
-# Company simulation: 6 employees, 5 virtual business days, forced leave/transfer/resignation
+# Company simulation: 6 employees, 5 virtual business days,
+# with forced leave, transfer and resignation
 pnpm aut -c examples/aut.config.yaml -p openai-api sim examples/scenarios/mikan-company.yaml
 
 # Web UI: runs, step-by-step replay, company view, approvals, costs
