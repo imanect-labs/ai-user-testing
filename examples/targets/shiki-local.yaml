@@ -19,6 +19,8 @@ vision_required: ["/data/*"]
 
 accounts:
   - { id: alice, username: alice, password: password, role: member }
+  # 調査役だけが使う（共有された側から見えるかなど、別の立場から確かめる）
+  - { id: bob, username: bob, password: password, role: member, investigation_only: true }
 
 auth:
   login:
@@ -54,6 +56,8 @@ known_limitations:
 
 knowledge:
   user: []
-  product: []
+  # 製品のソースコード（調査役だけが読む。操作する AI 被験者には渡さない）。shiki-platform をこのリポジトリの隣に clone した場合
+  product:
+    - { path: ../../../shiki-platform }
 
 limits: { max_concurrent_browsers: 2, min_action_interval_ms: 300, daily_actions: 3000 }

@@ -134,7 +134,16 @@ export const TargetDef = z.object({
     .default({ mode: "real" }),
   vision_required: z.array(z.string()).default([]),
   accounts: z
-    .array(z.object({ id: z.string(), username: SecretRef.or(z.string()), password: SecretRef.or(z.string()), role: z.string().default("user") }))
+    .array(
+      z.object({
+        id: z.string(),
+        username: SecretRef.or(z.string()),
+        password: SecretRef.or(z.string()),
+        role: z.string().default("user"),
+        /** 調査役だけが使う（別の立場から状態を確かめる用）。AI 被験者には割り当てない */
+        investigation_only: z.boolean().default(false),
+      }),
+    )
     .default([]),
   auth: z.object({
     login: z.object({ form_login: FormLogin }),

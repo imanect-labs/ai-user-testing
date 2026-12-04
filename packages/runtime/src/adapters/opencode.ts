@@ -216,6 +216,7 @@ export class OpencodeRuntime implements Runtime {
   }
 
   async complete(req: CompletionRequest, model: string, provider?: string) {
+    if (req.agent) throw new Error(`調査役（道具を使うエージェント）は codex ランタイムでだけ動きます（この役割のランタイム: ${this.id}）`);
     const client = await this.client();
     const mcp = Boolean(this.opts.mcpUrl);
     const m = parseOpencodeModel(model, provider);

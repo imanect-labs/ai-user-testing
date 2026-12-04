@@ -1,5 +1,6 @@
 import type { Hono } from "hono";
 import type { Store } from "@aut/store";
+import { investigationKey, VERDICT_JP, type StoredInvestigation } from "@aut/core";
 import { Layout, Sev, fmt } from "./layout.tsx";
 
 /** 実行・リプレイ・会社ビュー・費用（FR-10）。 */
@@ -60,16 +61,17 @@ export function registerPages(app: Hono, store: Store): void {
         {sim ? <p><a href={`/runs/${id}/company`}>会社ビュー（組織・出来事・社内のやり取り）を見る →</a></p> : null}
         <h2>課題（優先度順）</h2>
         <table>
-          <thead><tr><th>課題</th><th>カテゴリ</th><th>重大度</th><th>発生率</th><th>類型</th><th>由来</th></tr></thead>
+          <thead><tr><th>課題</th><th>カテゴリ</th><th>重大度</th><th>発生率</th><th>類型</th><th>由来</th><th>調査</th></tr></thead>
           <tbody>
             {clusters.map((cl) => (
-              <tr>
+              <tr class={invClass(store.getKv<StoredInvestigation>(investigationKey(id, cl.id)))}>
                 <td>{cl.title}<div class="muted">{cl.route} {cl.element ?? ""}</div></td>
                 <td>{cl.category}</td>
                 <td><Sev n={cl.severity} /></td>
                 <td>{Math.round(cl.exposure_rate * 100)}%</td>
                 <td>{cl.archetypes.join("、")}</td>
                 <td>{cl.sources.join("+")}{cl.reproduced === true ? " ／再現済" : cl.reproduced === false ? " ／再現せず" : ""}</td>
+                <td><Inv inv={store.getKv<StoredInvestigation>(investigationKey(id, cl.id))} /></td>
               </tr>
             ))}
           </tbody>
@@ -213,6 +215,25 @@ function isIdleNpc(e: { kind: string; data: unknown }): boolean {
   if (e.kind !== "deliberation") return false;
   const d = e.data as Record<string, unknown>;
   return !d.llm && !(Array.isArray(d.actions) && d.actions.length);
+}
+
+function invClass(inv: StoredInvestigation | undefined): string | undefined {
+  return inv?.verdict === "false_positive" ? "muted" : undefined;
+}
+
+/** 調査役の結果（判定・要約・原因の箇所）。 */
+function Inv(props: { inv?: StoredInvestigation }) {
+  const v = props.inv;
+  if (!v) return <span class="muted">未調査</span>;
+  return (
+    <details>
+      <summary>
+        <b>{VERDICT_JP[v.verdict]}</b> <span class="muted">（{v.confidence.toFixed(2)}）</span>
+      </summary>
+      <div>{v.summary}</div>
+      {v.root_cause ? <div class="muted">原因: {v.root_cause.explanation} {v.root_cause.locations.join("、")}</div> : null}
+    </details>
+  );
 }
 
 function SimDetail(props: { kind: string; data: unknown }) {

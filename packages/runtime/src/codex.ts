@@ -49,11 +49,23 @@ export function lockedDownConfig(mcpUrl?: string): Record<string, any> {
   return cfg;
 }
 
+/**
+ * 調査役（エージェント）用の設定。アクター用の設定に加えて、読み取り専用のシェル（製品のソースコードを読む）を許す。
+ * サンドボックスは read-only・ネットワーク無し。コマンドには既定の環境変数（PATH・HOME など）だけを渡し、API キー等は見せない。
+ */
+export function agentConfig(mcpUrl: string): Record<string, any> {
+  const cfg = lockedDownConfig(mcpUrl);
+  cfg.features = { ...cfg.features, shell_tool: true };
+  cfg.shell_environment_policy = { inherit: "core" };
+  cfg.mcp_servers.aut.tool_timeout_sec = 120;
+  return cfg;
+}
+
 /** 実行中に現れてはならない項目（ツール除去が効いていない兆候）。code mode 内の呼び出しは出ないので補助の監視。 */
-export function forbiddenItems(items: ThreadItem[]): string[] {
+export function forbiddenItems(items: ThreadItem[], opts: { allowCommands?: boolean } = {}): string[] {
   const v: string[] = [];
   for (const it of items) {
-    if (it.type === "command_execution") v.push(`command_execution: ${it.command}`);
+    if (it.type === "command_execution" && !opts.allowCommands) v.push(`command_execution: ${it.command}`);
     if (it.type === "file_change") v.push(`file_change: ${it.changes.map((c) => c.path).join(",")}`);
     if (it.type === "web_search") v.push(`web_search: ${it.query}`);
   }
@@ -80,6 +92,9 @@ export class CodexRuntime implements Runtime {
   readonly subscription: boolean;
   private readonly codex: Codex;
   private readonly workdir: string;
+  private readonly env: Record<string, string>;
+  /** 調査役用（MCP の URL ごと） */
+  private readonly agents = new Map<string, Codex>();
 
   constructor(private readonly opts: CodexRuntimeOptions) {
     this.subscription = opts.auth === "chatgpt";
@@ -90,6 +105,7 @@ export class CodexRuntime implements Runtime {
     for (const [k, v] of Object.entries(process.env)) if (v !== undefined) env[k] = v;
     env.CODEX_HOME = home;
     Object.assign(env, opts.extraEnv ?? {});
+    this.env = env;
     this.codex = new Codex({
       codexPathOverride: opts.codexPath ?? resolveCodexPath(),
       baseUrl: opts.baseUrl,
@@ -99,16 +115,32 @@ export class CodexRuntime implements Runtime {
     });
   }
 
+  private agentCodex(mcpUrl: string): Codex {
+    let c = this.agents.get(mcpUrl);
+    if (!c) {
+      c = new Codex({
+        codexPathOverride: this.opts.codexPath ?? resolveCodexPath(),
+        baseUrl: this.opts.baseUrl,
+        apiKey: this.opts.auth === "api_key" ? this.opts.apiKey ?? process.env.CODEX_API_KEY ?? process.env.OPENAI_API_KEY ?? "dummy" : undefined,
+        config: agentConfig(mcpUrl),
+        env: this.env,
+      });
+      this.agents.set(mcpUrl, c);
+    }
+    return c;
+  }
+
   async complete(req: CompletionRequest, model: string) {
-    const thread = this.codex.startThread({
+    const agent = req.agent;
+    const thread = (agent ? this.agentCodex(agent.mcpUrl) : this.codex).startThread({
       model,
       sandboxMode: "read-only",
-      workingDirectory: this.workdir,
+      workingDirectory: agent?.workdir ?? this.workdir,
       skipGitRepoCheck: true,
       approvalPolicy: "never",
       webSearchMode: "disabled",
       networkAccessEnabled: false,
-      modelReasoningEffort: "low",
+      modelReasoningEffort: agent ? "medium" : "low",
     });
     const input: UserInput[] = [{ type: "text", text: `${req.system}\n\n---\n\n${req.prompt}` }];
     for (const img of req.images ?? []) input.push({ type: "local_image", path: img.path });
@@ -124,7 +156,7 @@ export class CodexRuntime implements Runtime {
     const u = turn.usage ?? { input_tokens: 0, cached_input_tokens: 0, output_tokens: 0, reasoning_output_tokens: 0, cache_write_input_tokens: 0 };
     const usage = { input: u.input_tokens, output: u.output_tokens, cached: u.cached_input_tokens };
     const shadow = costUsd(model, usage.input, usage.output, usage.cached);
-    const violations = forbiddenItems(turn.items);
+    const violations = forbiddenItems(turn.items, { allowCommands: !!agent });
     return {
       text: turn.finalResponse,
       usage,

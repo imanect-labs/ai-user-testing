@@ -7,7 +7,8 @@ import { analyzeRun } from "@aut/analysis";
 import { resolveTargetSecrets } from "@aut/target";
 import { closeSharedBrowser } from "@aut/browser";
 import { openContext, readDef } from "./context.ts";
-import { registerReportCommands, postRun } from "./report-commands.ts";
+import { registerReportCommands, postRun, maybeInvestigate, printInvestigations } from "./report-commands.ts";
+import { investigateRun } from "@aut/investigate";
 import { registerSimCommands } from "./sim-commands.ts";
 
 const program = new Command();
@@ -57,7 +58,12 @@ run
     const clusters = store.clusters(res.runId).sort((a, b) => b.priority - a.priority);
     console.log(`\n実行 ${res.runId}: ${res.status}、エピソード ${res.episodes.length} 件、課題 ${clusters.length} 件、費用 $${store.runSpend(res.runId).usd.toFixed(4)}（換算 $${store.runSpend(res.runId).shadow_usd.toFixed(4)}）`);
     for (const c of clusters.slice(0, 15)) console.log(`  [${c.category}/重大度${c.severity}/優先${c.priority}] ${c.title}`);
-    if (o.analyze !== false) await postRun(openContext(program.opts().config, program.opts().profile), res.runId);
+    if (o.analyze !== false) {
+      const ctx = openContext(program.opts().config, program.opts().profile);
+      await maybeInvestigate(ctx, res.runId);
+      await closeSharedBrowser();
+      await postRun(ctx, res.runId);
+    }
   });
 
 program
@@ -74,6 +80,24 @@ program
       console.error(`警告: ${r.errors.length} 件のエピソードで LLM による分析に失敗した（結果は不完全）。例: ${r.errors[0]!.message}`);
       process.exitCode = 2;
     }
+  });
+
+program
+  .command("investigate")
+  .description("課題を調査役に実際に確かめさせる（実在・誤検知・判断が要るを根拠つきで判定）")
+  .argument("<runId>")
+  .option("--limit <n>", "調べる上限（既定は設定の investigation.max_clusters）")
+  .option("--cluster <ids...>", "調べるクラスタ ID")
+  .option("--redo", "調べ済みのクラスタも調べ直す")
+  .action(async (runId: string, o: { limit?: string; cluster?: string[]; redo?: boolean }) => {
+    const { loaded, store, llm } = ctxOf();
+    const run = store.getRun(runId);
+    if (!run) throw new Error(`実行 ${runId} が無い`);
+    const targetDef = loaded.targets[run.target];
+    if (!targetDef) throw new Error(`ターゲット ${run.target} が設定に無い`);
+    const res = await investigateRun({ store, llm, targetDef, config: loaded.config.investigation, log: (m) => console.log(m) }, runId, { limit: o.limit ? Number(o.limit) : undefined, clusterIds: o.cluster, redo: o.redo });
+    await closeSharedBrowser();
+    printInvestigations(res);
   });
 
 program

@@ -34,6 +34,8 @@ export interface BrowserMcpServer {
   url: string;
   /** トークンに操作先を結び付け、エピソード用の URL を返す。 */
   register(token: string, handle: BrowserMcpHandle): string;
+  /** 任意の道具を公開する（調査役など）。リクエストごとに build で McpServer を作る */
+  registerServer(token: string, build: () => McpServer): string;
   unregister(token: string): void;
   close(): Promise<void>;
 }
@@ -158,7 +160,7 @@ async function readJson(req: IncomingMessage): Promise<unknown> {
  */
 export async function startBrowserMcpServer(opts: BrowserMcpServerOptions = {}): Promise<BrowserMcpServer> {
   const host = opts.host ?? "127.0.0.1";
-  const handles = new Map<string, BrowserMcpHandle>();
+  const handles = new Map<string, () => McpServer>();
   let allowedHosts: string[] = [];
   const server: Server = createServer((req, res) => {
     void handle(req, res).catch((e) => {
@@ -186,7 +188,7 @@ export async function startBrowserMcpServer(opts: BrowserMcpServerOptions = {}):
       sendJson(res, 400, { jsonrpc: "2.0", error: { code: -32700, message: `JSON を解釈できません: ${(e as Error).message}` }, id: null });
       return;
     }
-    const mcp = buildBrowserMcp(h);
+    const mcp = h();
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,
@@ -209,14 +211,18 @@ export async function startBrowserMcpServer(opts: BrowserMcpServerOptions = {}):
   const urlHost = host.includes(":") ? `[${host}]` : host;
   allowedHosts = [`${urlHost}:${port}`, `localhost:${port}`, `127.0.0.1:${port}`];
   const url = `http://${urlHost}:${port}`;
+  const registerServer = (token: string, build: () => McpServer): string => {
+    if (!TOKEN_PATH.test(`/mcp/${token}`)) throw new Error("トークンは 8〜128 文字の英数字・-・_ にしてください");
+    if (handles.has(token)) throw new Error("同じトークンが既に登録されています");
+    handles.set(token, build);
+    return `${url}/mcp/${token}`;
+  };
   return {
     url,
     register(token, h) {
-      if (!TOKEN_PATH.test(`/mcp/${token}`)) throw new Error("トークンは 8〜128 文字の英数字・-・_ にしてください");
-      if (handles.has(token)) throw new Error("同じトークンが既に登録されています");
-      handles.set(token, h);
-      return `${url}/mcp/${token}`;
+      return registerServer(token, () => buildBrowserMcp(h));
     },
+    registerServer,
     unregister(token) {
       handles.delete(token);
     },

@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
-import { expandHome, nowIso, FileSink, type Cluster, type Episode, type Finding, type IssueDraft, type ReportConfig } from "@aut/core";
+import { expandHome, nowIso, FileSink, investigationKey, VERDICT_JP, type Cluster, type Episode, type Finding, type IssueDraft, type ReportConfig, type StoredInvestigation } from "@aut/core";
 import type { Store } from "@aut/store";
 import type { z } from "zod";
 import { jst } from "./template.ts";
@@ -30,6 +30,8 @@ export interface RunReport {
   clusters: Cluster[];
   findings: Finding[];
   drafts: IssueDraft[];
+  /** 調査役の結果（クラスタ ID → 結果）。調べていないクラスタは含まない */
+  investigations: Record<string, StoredInvestigation>;
 }
 
 export function summarizeEpisodes(episodes: Episode[]): EpisodesSummary {
@@ -53,6 +55,11 @@ export function collectRunReport(store: Store, runId: string): RunReport {
   const findings = store.findings(runId);
   const ids = new Set(clusters.map((c) => c.id));
   const drafts = store.drafts().filter((d) => ids.has(d.cluster_id));
+  const investigations: Record<string, StoredInvestigation> = {};
+  for (const c of clusters) {
+    const inv = store.getKv<StoredInvestigation>(investigationKey(runId, c.id));
+    if (inv) investigations[c.id] = inv;
+  }
   const spend = store.runSpend(runId);
   const kept = findings.filter((f) => !f.dropped).length;
   return {
@@ -65,6 +72,7 @@ export function collectRunReport(store: Store, runId: string): RunReport {
     clusters,
     findings,
     drafts,
+    investigations,
   };
 }
 
@@ -97,11 +105,13 @@ export function renderRunMarkdown(r: RunReport): string {
   const draftOf = new Map(r.drafts.map((d) => [d.cluster_id, d] as const));
   out.push(`## 所見クラスタ（${r.clusters.length} 件、優先度順）`);
   if (r.clusters.length) {
-    out.push("", "| # | 題名 | 分類 | 重大度 | 確信度 | 露出率 | 所見数 | 起票案 | 指紋 |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- |");
+    out.push("", "| # | 題名 | 分類 | 重大度 | 確信度 | 露出率 | 所見数 | 調査 | 起票案 | 指紋 |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
     r.clusters.forEach((c, i) => {
       const d = draftOf.get(c.id);
       const dl = d ? `${d.status}${d.published ? ` (#${d.published.number})` : ""} / ${d.dedup.verdict}` : "なし";
-      out.push(`| ${i + 1} | ${esc(c.title)} | ${c.category} | ${c.severity} | ${c.confidence.toFixed(2)} | ${Math.round(c.exposure_rate * 100)}% | ${c.finding_ids.length} | ${esc(dl)} | \`${c.fingerprint}\` |`);
+      const inv = r.investigations[c.id];
+      const il = inv ? `${VERDICT_JP[inv.verdict]}（${inv.confidence.toFixed(2)}）` : "未調査";
+      out.push(`| ${i + 1} | ${esc(c.title)} | ${c.category} | ${c.severity} | ${c.confidence.toFixed(2)} | ${Math.round(c.exposure_rate * 100)}% | ${c.finding_ids.length} | ${il} | ${esc(dl)} | \`${c.fingerprint}\` |`);
     });
   }
   out.push("");
@@ -112,6 +122,12 @@ export function renderRunMarkdown(r: RunReport): string {
     for (const id of c.finding_ids) {
       const f = fById.get(id);
       if (f) out.push(`  - [${f.source}] ${f.title}（エピソード ${f.episode_id}、step ${f.evidence_steps.join(",")}、重大度 ${f.severity}）`);
+    }
+    const inv = r.investigations[c.id];
+    if (inv) {
+      out.push(`- 調査: **${VERDICT_JP[inv.verdict]}**（確信度 ${inv.confidence.toFixed(2)}${inv.verdict === "real" ? "" : `、理由 ${inv.cause_of_doubt}`}）${inv.summary}`);
+      for (const ch of inv.checks.slice(0, 6)) out.push(`  - 確かめたこと: ${ch}`);
+      if (inv.root_cause) out.push(`  - 原因: ${inv.root_cause.explanation}${inv.root_cause.locations.length ? `（${inv.root_cause.locations.join("、")}）` : ""}`);
     }
     out.push("");
   }

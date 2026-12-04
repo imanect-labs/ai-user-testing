@@ -151,7 +151,7 @@ export async function runScenario(deps: ScenarioDeps, def: ScenarioDef, opts: { 
 
 async function prepareAccounts(target: Target, def: ScenarioDef, personas: Persona[], ctx: Record<string, unknown>): Promise<Account[]> {
   if (def.accounts === "fixed" || !target.def.provisioning) {
-    const fixed = target.def.accounts;
+    const fixed = target.def.accounts.filter((a) => !a.investigation_only);
     if (!fixed.length) throw new Error("固定アカウントがターゲット定義に無い（accounts）");
     return personas.map((p, i) => {
       const a = fixed[i % fixed.length]!;

@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
-import { GithubSink, newId, type Cluster, type Episode, type Finding, type IssueDraft, type ReportConfig, type Step } from "@aut/core";
+import { GithubSink, investigationKey, newId, type Cluster, type Episode, type Finding, type IssueDraft, type ReportConfig, type Step, type StoredInvestigation } from "@aut/core";
 import type { Llm } from "@aut/runtime";
 import type { Store } from "@aut/store";
 import type { z } from "zod";
@@ -116,6 +116,12 @@ export async function buildDrafts(store: Store, llm: Llm | undefined, clusters: 
       out.push({ cluster_id: c.id, verdict: "new", result: "skipped", reason: "このクラスタの起票案は作成済み" });
       continue;
     }
+    // 調査役が誤検知と判定したものは起票案にしない（記録には残る）
+    const investigation = store.getKv<StoredInvestigation>(investigationKey(ctx.runId, c.id));
+    if (investigation?.verdict === "false_positive") {
+      out.push({ cluster_id: c.id, verdict: "new", result: "skipped", reason: `調査で誤検知と判定（${investigation.cause_of_doubt}）: ${investigation.summary.slice(0, 120)}` });
+      continue;
+    }
     const findings = runFindings.filter((f) => c.finding_ids.includes(f.id) && !f.dropped);
     const security = isSecurity(c, findings);
     const repo = security && cfg.approval.security_sink ? cfg.approval.security_sink : sink.repo;
@@ -140,6 +146,7 @@ export async function buildDrafts(store: Store, llm: Llm | undefined, clusters: 
       webBaseUrl: ctx.webBaseUrl,
       envLabel: ctx.envLabel,
       accountOf: ctx.accountOf,
+      investigation,
     };
     const base = (over: Partial<IssueDraft>): IssueDraft => ({
       id: newId("drf"),
@@ -147,12 +154,15 @@ export async function buildDrafts(store: Store, llm: Llm | undefined, clusters: 
       fingerprint: fp,
       sink: repo,
       kind: "issue",
-      title: renderIssueTitle(tpl),
+      title: investigation?.issue?.title ?? renderIssueTitle(tpl),
       body: renderIssueBody(tpl),
       labels: labelsFor(sink, c, dedup.verdict),
       screenshots: tpl.screenshots,
       dedup: { verdict: dedup.verdict, candidates: dedup.candidates, reason: dedup.reason },
-      caution: cautionsFor(c, findings, dedup, cfg),
+      caution: [
+        ...cautionsFor(c, findings, dedup, cfg),
+        ...(investigation?.verdict === "needs_human" ? [`調査役: 人の判断が要る（${investigation.cause_of_doubt}）: ${investigation.summary.slice(0, 120)}`] : []),
+      ],
       status: "pending",
       created_at: now().toISOString(),
       seen_count: 1,

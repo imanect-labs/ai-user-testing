@@ -30,6 +30,7 @@ export class NativeRuntime implements Runtime {
   }
 
   async complete(req: CompletionRequest, model: string, providerName = "openai") {
+    if (req.agent) throw new Error(`調査役（道具を使うエージェント）は codex ランタイムでだけ動きます（この役割のランタイム: ${this.id}）`);
     const p = this.provider(providerName);
     const key = resolveSecret(p.api_key) ?? "dummy"; // プロキシが資格情報を差し込む環境ではダミーでよい
     let out: { text: string; usage: Usage };

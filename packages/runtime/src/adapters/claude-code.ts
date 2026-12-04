@@ -256,6 +256,7 @@ export class ClaudeCodeRuntime implements Runtime {
   }
 
   async complete(req: CompletionRequest, model: string) {
+    if (req.agent) throw new Error(`調査役（道具を使うエージェント）は codex ランタイムでだけ動きます（この役割のランタイム: ${this.id}）`);
     const abort = new AbortController();
     const onAbort = () => abort.abort(req.signal?.reason);
     req.signal?.addEventListener("abort", onAbort, { once: true });

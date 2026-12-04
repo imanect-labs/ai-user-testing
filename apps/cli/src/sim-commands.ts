@@ -6,7 +6,7 @@ import { analyzeRun } from "@aut/analysis";
 import { resolveTargetSecrets } from "@aut/target";
 import { closeSharedBrowser } from "@aut/browser";
 import { type Ctx, readDef } from "./context.ts";
-import { postRun } from "./report-commands.ts";
+import { postRun, maybeInvestigate } from "./report-commands.ts";
 
 /** 会社シミュレーションのコマンド（requirements FR-4）。 */
 export function registerSimCommands(program: Command, ctxOf: () => Ctx): void {
@@ -41,6 +41,11 @@ export function registerSimCommands(program: Command, ctxOf: () => Ctx): void {
       console.log(`\nシミュレーション ${res.runId}: ${res.companies.map((c) => `${c.slug}${c.stopped ? `（停止: ${c.stopped}）` : ""}`).join(", ")}`);
       console.log(`課題 ${clusters.length} 件、費用 $${store.runSpend(res.runId).usd.toFixed(4)}（換算 $${store.runSpend(res.runId).shadow_usd.toFixed(4)}）`);
       for (const c of clusters.slice(0, 20)) console.log(`  [${c.category}/重大度${c.severity}/${c.sources.join("+")}] ${c.title}`);
-      if (o.analyze !== false) await postRun(ctxOf(), res.runId);
+      if (o.analyze !== false) {
+        const ctx = ctxOf();
+        await maybeInvestigate(ctx, res.runId);
+        await closeSharedBrowser();
+        await postRun(ctx, res.runId);
+      }
     });
 }

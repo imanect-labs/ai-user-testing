@@ -21,6 +21,7 @@
     "commander": "^12.1.0",
     "@aut/browser": "workspace:*",
     "@aut/target": "workspace:*",
+    "@aut/investigate": "workspace:*",
     "zod": "^4.1.0"
   }
 }

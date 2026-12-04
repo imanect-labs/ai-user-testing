@@ -2,7 +2,23 @@ import type { Command } from "commander";
 import { resolve } from "node:path";
 import { ReportService, RestGithub, exportRun, type GithubApi } from "@aut/report";
 import { startServer } from "@aut/server";
+import { investigateRun } from "@aut/investigate";
 import type { Ctx } from "./context.ts";
+
+/** 設定で調査役が有効なら、分析の後・起票案の前に課題を調べる（誤検知を起票案にしないため）。 */
+export async function maybeInvestigate(ctx: Ctx, runId: string): Promise<void> {
+  if (!ctx.loaded.config.investigation.enabled) return;
+  const run = ctx.store.getRun(runId);
+  const targetDef = run ? ctx.loaded.targets[run.target] : undefined;
+  if (!targetDef) return;
+  const res = await investigateRun({ store: ctx.store, llm: ctx.llm, targetDef, config: ctx.loaded.config.investigation, log: (m) => console.log(m) }, runId);
+  printInvestigations(res);
+}
+
+export function printInvestigations(res: Awaited<ReturnType<typeof investigateRun>>): void {
+  const by = (v: string) => res.filter((r) => r.investigation?.verdict === v).length;
+  console.log(`調査: ${res.length} 件（実在 ${by("real")}・誤検知 ${by("false_positive")}・判断が要る ${by("needs_human")}・失敗 ${res.filter((r) => r.error).length}）`);
+}
 
 /** 設定に GitHub の起票先があれば ReportService を作る（無ければ undefined: Markdown/JSON のみ）。 */
 export function reportServiceOf(ctx: Ctx): ReportService | undefined {

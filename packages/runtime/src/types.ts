@@ -21,6 +21,11 @@ export interface CompletionRequest<S extends z.ZodTypeAny | undefined = z.ZodTyp
   /** 予算の配分（budget.allocations のキー） */
   allocation?: string;
   signal?: AbortSignal;
+  /**
+   * 調査役のような「道具を使うエージェント」として実行する（Codex のみ対応）。
+   * mcpUrl の道具（ブラウザ・DOM 調査）と、workdir（製品のソースコード）を読み取り専用のシェルで読むことを許す。
+   */
+  agent?: { mcpUrl: string; workdir?: string };
 }
 
 export interface Usage {

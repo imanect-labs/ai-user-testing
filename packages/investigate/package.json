@@ -1,0 +1,20 @@
+{
+  "name": "@aut/investigate",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@aut/core": "workspace:*",
+    "@aut/browser": "workspace:*",
+    "@aut/runtime": "workspace:*",
+    "@aut/store": "workspace:*",
+    "@aut/report": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.32.0",
+    "zod": "^4.1.0"
+  }
+}

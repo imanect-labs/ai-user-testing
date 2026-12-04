@@ -2,8 +2,8 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page, t
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { isAbsolute, resolve as resolvePath } from "node:path";
-import { type BrowserAction, type ActionOutcome, type Diagnostics, type PersonaBehavior, type TargetDef, Rng, resolveSecret, sha256 } from "@aut/core";
-import { parseSnapshot, humanize, nodeLabel, type HumanView, type SnapNode } from "./snapshot.ts";
+import { type BrowserAction, type ActionOutcome, type Diagnostics, type TargetDef, PersonaBehavior, Rng, resolveSecret, sha256 } from "@aut/core";
+import { parseSnapshot, humanize, nodeLabel, allNodes, type HumanView, type SnapNode } from "./snapshot.ts";
 import { clickPoint, injectTypos, readingFactor, realisticVariant } from "./behavior.ts";
 import { imeType, needsIme } from "./ime.ts";
 import { collectFacts, type PageFacts } from "./assertions.ts";
@@ -85,7 +85,12 @@ export interface SessionOptions {
   storageState?: string;
   artifactDir?: string;
   axe?: boolean;
+  /** 人間らしい誤り（押し間違い・誤字・入力のゆらぎ）を入れない。調査役が状態を正確に確かめるとき用 */
+  exact?: boolean;
 }
+
+/** exact のときの行動（キーボード操作扱いでクリック点をずらさず、誤字も入れない） */
+const EXACT_BEHAVIOR = PersonaBehavior.parse({ input: "keyboard_only", it_skill: 5, typing: { error_rate: 0, ime_error_rate: 0 } });
 
 /**
  * 1 アクター = 1 ブラウザコンテキスト（Cookie・ストレージを分離）。ブラウザは本ツールのプロセスに常駐する（design §4.1.1）。
@@ -350,7 +355,10 @@ export class BrowserSession {
   }
 
   private refNode(ref: string): SnapNode | undefined {
-    return this.last?.view.refs.get(ref);
+    const seen = this.last?.view.refs.get(ref);
+    if (seen || !this.opts.exact || !this.last) return seen;
+    // 調査役は画面外の要素も扱う（人間化した観測ではなく、ページ全体のスナップショットから探す）
+    return allNodes(parseSnapshot(this.last.raw)).find((n) => n.ref === ref);
   }
 
   private async describeAt(x: number, y: number): Promise<string> {
@@ -366,7 +374,7 @@ export class BrowserSession {
   async act(action: BrowserAction): Promise<ActionOutcome> {
     const before = this.page.url();
     const base: ActionOutcome = { ok: true, harness_error: false, url_before: before, url_after: before };
-    const b = this.opts.behavior;
+    const b = this.opts.exact ? EXACT_BEHAVIOR : this.opts.behavior;
     const rng = this.opts.rng;
     const blockedBefore = this.blockedHits.length;
     try {
@@ -441,7 +449,7 @@ export class BrowserSession {
           await loc.click({ timeout: 5000 });
           await loc.fill("").catch(() => {});
           let text = action.text;
-          const variant = realisticVariant(text, b, rng);
+          const variant = this.opts.exact ? { text, variant: undefined } : realisticVariant(text, b, rng);
           text = variant.text;
           const typos = injectTypos(text, b, rng);
           text = typos.text;

@@ -49,6 +49,40 @@ export const StepDecision = z.object({
 });
 export type StepDecision = z.infer<typeof StepDecision>;
 
+/**
+ * 調査役の結論（課題クラスタごと）。ブラウザで再現・別の立場から状態を確認・製品のコードで原因を探した結果。
+ * real: 対象の問題と確認できた / false_positive: 誤検知（AI の見込み違い・ハーネスや環境が原因） / needs_human: 判断が要る
+ */
+export const Investigation = z.object({
+  verdict: z.enum(["real", "false_positive", "needs_human"]),
+  confidence: z.number().min(0).max(1),
+  summary: z.string(),
+  reproduced: z.boolean().nullable(),
+  /** 確かめたこと（何をして何が分かったか） */
+  checks: z.array(z.string()).max(12),
+  /** 原因（分かった場合）。locations は「ファイル:行」やコンポーネント名 */
+  root_cause: z.object({ explanation: z.string(), locations: z.array(z.string()).max(8) }).nullable(),
+  /** 誤検知・判断待ちの理由の分類 */
+  cause_of_doubt: z.enum(["none", "ai_expectation", "harness", "environment", "test_data", "unclear"]),
+  /** 起票する場合の本文（実在と判断したときだけ） */
+  issue: z.object({ title: z.string(), current: z.string(), expected: z.string(), verify: z.string() }).nullable(),
+});
+export type Investigation = z.infer<typeof Investigation>;
+
+/** 保存した調査結果（クラスタごと）。 */
+export interface StoredInvestigation extends Investigation {
+  cluster_id: string;
+  fingerprint: string;
+  title: string;
+  at: string;
+  usd: number;
+}
+
+/** 調査結果の保存先のキー（kv）。 */
+export const investigationKey = (runId: string, clusterId: string): string => `inv:${runId}:${clusterId}`;
+
+export const VERDICT_JP: Record<Investigation["verdict"], string> = { real: "実在", false_positive: "誤検知", needs_human: "判断が要る" };
+
 export const AssertionResult = z.object({
   assertion: Expectation,
   result: z.enum(["held", "violated", "unverifiable"]),

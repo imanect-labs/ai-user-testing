@@ -1,4 +1,4 @@
-import { maskSecrets, type Cluster, type Episode, type Finding, type Step } from "@aut/core";
+import { maskSecrets, VERDICT_JP, type Cluster, type Episode, type Finding, type Step, type StoredInvestigation } from "@aut/core";
 import type { MirrorRef } from "./dedup.ts";
 
 /**
@@ -27,6 +27,20 @@ export interface TemplateInput {
   envLabel?: string;
   /** エピソードの権限ロール・アカウント種別（例: 一般社員（営業部）） */
   accountOf?: (ep: Episode) => string | undefined;
+  /** 調査役の結果（あれば本文に「調査の結果」として載せる） */
+  investigation?: StoredInvestigation;
+}
+
+/** 調査役の結果の節（原因・確かめたこと）。 */
+export function renderInvestigation(inv: StoredInvestigation): string[] {
+  const out = ["## 調査の結果（調査役が実際に確かめた内容）", `- 判定: ${VERDICT_JP[inv.verdict]}（確信度 ${inv.confidence.toFixed(2)}）${inv.reproduced === null ? "" : ` ／ 再現: ${inv.reproduced ? "した" : "しなかった"}`}`, `- 要約: ${clip(inv.summary, 400)}`];
+  for (const ch of inv.checks.slice(0, 8)) out.push(`- 確かめたこと: ${clip(ch, 300)}`);
+  if (inv.root_cause) {
+    out.push(`- 原因: ${clip(inv.root_cause.explanation, 600)}`);
+    for (const l of inv.root_cause.locations) out.push(`  - \`${l}\``);
+  }
+  if (inv.issue) out.push("", "### 現状（調査役のまとめ）", clip(inv.issue.current, 1500), "", "### 確認方法", clip(inv.issue.verify, 800));
+  return [...out, ""];
 }
 
 export function jst(d: Date | string | undefined): string {
@@ -269,9 +283,10 @@ export function renderIssueBody(input: TemplateInput): string {
   const c = input.cluster;
   const v = input.verdict;
   const out: string[] = [AI_NOTICE, "", "## 現象", clip(rep?.symptom || c.normalized, 400), ""];
+  if (input.investigation) out.push(...renderInvestigation(input.investigation));
   out.push("## 再現（行動ログから自動生成）", ...(evs[0] ? renderRepro(input, evs[0]) : ["- 行動ログなし"]), "");
   out.push("## 実際の結果", ...renderActual(evs.slice(0, 3), rep?.symptom ?? c.normalized), "");
-  const expected = rep?.expected || evs[0]?.evidence[0]?.decision.expectation || "";
+  const expected = input.investigation?.issue?.expected || rep?.expected || evs[0]?.evidence[0]?.decision.expectation || "";
   out.push("## 期待動作", expected ? clip(expected, 400) : "（記載なし）", "");
   out.push("## スクリーンショット");
   if (input.screenshots.length) {

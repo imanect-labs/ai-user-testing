@@ -20,7 +20,7 @@ export const RoleConfig = z.object({
 });
 export type RoleConfig = z.infer<typeof RoleConfig>;
 
-export const ROLES = ["actor", "deliberate", "converse", "analyst", "verifier", "dedup", "persona_gen", "worldbuild"] as const;
+export const ROLES = ["actor", "deliberate", "converse", "analyst", "verifier", "dedup", "persona_gen", "worldbuild", "investigator"] as const;
 export type Role = (typeof ROLES)[number];
 
 export const ProviderConfig = z.object({
@@ -110,6 +110,15 @@ export const ScheduleConfig = z.object({
   job: z.record(z.string(), z.unknown()),
 });
 
+/** 調査役（課題を実際に確かめる工程）。製品のソースコードはターゲット定義の knowledge.product[].path から読む */
+export const InvestigationConfig = z.object({
+  /** 実行（単発・会社）の分析の後に自動で調べるか。false でも `aut investigate <runId>` で手動で調べられる */
+  enabled: z.boolean().default(false),
+  /** 1 回の実行で調べる課題の上限（優先度の高い順） */
+  max_clusters: z.number().int().min(1).default(8),
+});
+export type InvestigationConfig = z.infer<typeof InvestigationConfig>;
+
 export const AutConfig = z.object({
   version: z.literal(1).default(1),
   storage: z.object({ dir: z.string().default("~/.aut"), retention_days: z.number().default(30) }).default({ dir: "~/.aut", retention_days: 30 }),
@@ -120,6 +129,7 @@ export const AutConfig = z.object({
   profile: z.string().optional(),
   budget: BudgetConfig.prefault({}),
   report: ReportConfig.prefault({}),
+  investigation: InvestigationConfig.prefault({}),
   schedules: z.array(ScheduleConfig).default([]),
 });
 export type AutConfig = z.infer<typeof AutConfig>;

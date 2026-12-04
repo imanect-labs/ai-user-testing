@@ -38,6 +38,9 @@ importers:
       '@aut/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@aut/investigate':
+        specifier: workspace:*
+        version: link:../../packages/investigate
       '@aut/persona':
         specifier: workspace:*
         version: link:../../packages/persona
@@ -164,6 +167,30 @@ importers:
       yaml:
         specifier: ^2.6.0
         version: 2.9.1
+      zod:
+        specifier: ^4.1.0
+        version: 4.6.7
+
+  packages/investigate:
+    dependencies:
+      '@aut/browser':
+        specifier: workspace:*
+        version: link:../browser
+      '@aut/core':
+        specifier: workspace:*
+        version: link:../core
+      '@aut/report':
+        specifier: workspace:*
+        version: link:../report
+      '@aut/runtime':
+        specifier: workspace:*
+        version: link:../runtime
+      '@aut/store':
+        specifier: workspace:*
+        version: link:../store
+      '@modelcontextprotocol/sdk':
+        specifier: ^1.32.0
+        version: 1.32.2(zod@4.6.7)
       zod:
         specifier: ^4.1.0
         version: 4.6.7
