@@ -4,6 +4,7 @@ storage: { dir: ~/.aut, retention_days: 30 }
 server: { host: 127.0.0.1, port: 4870 }
 targets:
   - targets/mikan.yaml            # 検証用の仮想 Web アプリ（欠陥を仕込んだ勤怠・経費精算）
+  - targets/shiki-local.yaml      # 実製品の例: 手元で動かした shiki-platform
 default_target: mikan
 llm:
   providers:

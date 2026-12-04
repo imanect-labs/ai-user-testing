@@ -1,0 +1,51 @@
+# shiki-platform（https://github.com/imanect-labs/shiki-platform）を手元で動かしたときのターゲット定義。
+# 実製品に対する評価の例。shiki 側で .claude/skills/pr/scripts/dev-up.sh を実行し、
+# web（:3000）・API（:8080）・Keycloak（:8081）・RustFS（:9000）が起動している前提。
+# 開発用の固定ユーザー（SHIKI_DEV_SEED=true のときに作られる）を使う。パスワードは開発用の既定値。
+kind: target
+id: shiki-local
+base_url: http://localhost:3000
+# ブラウザが通信してよいオリジン（それ以外は遮断）。ファイルのアップロードは RustFS に直接送られる
+allowed_origins:
+  - http://localhost:3000
+  - http://localhost:8080
+  - http://localhost:8081
+  - http://localhost:9000
+
+accounts:
+  - { id: bob, username: bob, password: password, role: member }      # tenant a-corp の一般社員
+  - { id: alice, username: alice, password: password, role: member }  # tenant a-corp（組織管理者でもある）
+
+auth:
+  login:
+    form_login:
+      start: "{{base_url}}/login"
+      selectors: { username: "#username", password: "#password", submit: "#kc-login" }
+      success: { role: button, name: アカウントメニューを開く }
+
+actor:
+  start_url: "{{base_url}}/"
+  bookmarks:
+    ホーム: "{{base_url}}/"
+  blocked:
+    # 製品の不具合報告機能には書き込ませない（報告は本ツールの承認つきの経路だけ）
+    - { url: "/bug-reports/new", reason: 不具合報告の提出は本ツールの報告器が行う }
+    # 管理画面は今回の評価の対象外（組織の設定を変えて他の評価に影響させない）
+    - { url: "/admin/**", reason: 管理画面の操作は今回の作業の範囲外 }
+    - { url: "/settings/security", reason: アカウントのセキュリティ設定は変えない }
+  language: ja
+  ime: cdp_composition
+  files:
+    meeting-notes.md: assets/meeting-notes.md
+
+known_limitations:
+  - feature: AI チャット・社内検索・エージェント
+    note: >-
+      この評価環境では LLM の提供元と文書の索引（RAG のワーカー）を設定していないため、AI の応答・社内検索は動かない。
+      これらが動かないこと自体は対象の不具合として扱わない（画面の案内・エラー表示の分かりやすさは評価してよい）。
+
+knowledge:
+  user: []
+  product: []
+
+limits: { max_concurrent_browsers: 2, min_action_interval_ms: 300, daily_actions: 3000 }
