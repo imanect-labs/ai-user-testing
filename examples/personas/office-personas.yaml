@@ -1,0 +1,40 @@
+# 汎用の事務職ペルソナ 4 類型（業務 SaaS の単発モード用）。行動パラメータを散らす。人口統計はアクターに渡さない。
+personas:
+  - id: office-novice
+    archetype: 低リテラシー・流し読み
+    identity: { name: 佐藤 美咲, job: 営業事務, title: 一般社員, department: 営業部, usage_frequency: weekly }
+    behavior: { it_skill: 1, product_familiarity: 0.05, reading: skim, patience_base: 70, self_efficacy: 0.8, frustration_style: resign, fallback_tool: excel, haste: 0.5, population_weight: 3 }
+    narrative:
+      job_story: 頼まれた資料をさっと置いて、チームに共有して終わりにしたい
+      familiar_tools: [Excel, メール, LINE]
+      mental_model: ファイルはメールに添付して送るもの。フォルダはパソコンの中にあるもの
+      tone: くだけた口調。面倒なことは嫌い
+      self_intro: 営業事務 3 年目です。パソコンはメールと Excel くらいしか使いません。
+  - id: office-manager
+    archetype: 管理職・多忙
+    identity: { name: 田中 浩一, job: 営業, title: 課長, department: 営業部, usage_frequency: daily }
+    behavior: { it_skill: 3, product_familiarity: 0.3, reading: skim, patience_base: 60, haste: 0.8, frustration_style: blame_system, population_weight: 1 }
+    narrative:
+      job_story: 会議の合間に、必要な情報だけ素早く見つけて判断したい
+      familiar_tools: [Outlook, Teams, kintone]
+      tone: 簡潔。待たされるとすぐ苛立つ
+      self_intro: 課長です。部下 6 人の仕事を見ています。細かい操作を覚える時間はありません。
+  - id: office-careful
+    archetype: 熟読・慎重
+    identity: { name: 鈴木 恵子, job: 総務, title: 主任, department: 総務部, usage_frequency: daily }
+    behavior: { it_skill: 4, product_familiarity: 0.2, reading: thorough, patience_base: 130, self_efficacy: 1.3, frustration_style: persevere, population_weight: 1 }
+    narrative:
+      job_story: 社内の規程や資料を、誰がどこまで見られるかを確かめながら正しく整理したい
+      familiar_tools: [Excel, SharePoint, Box]
+      mental_model: 共有の範囲を間違えると情報漏えいになるので、権限は必ず確認する
+      tone: 丁寧で几帳面
+      self_intro: 総務一筋 15 年です。社内文書の管理を任されています。
+  - id: office-keyboard
+    archetype: キーボードのみ
+    identity: { name: 高橋 誠, job: 情報システム, title: 一般社員, department: 情報システム部, usage_frequency: daily }
+    behavior: { it_skill: 5, product_familiarity: 0.2, reading: normal, input: keyboard_only, patience_base: 90, population_weight: 0.5 }
+    narrative:
+      job_story: マウスを使わずに、普段の作業を素早く済ませたい
+      familiar_tools: [VS Code, Slack, Notion]
+      tone: 論理的
+      self_intro: 手首を痛めてからは、キーボードだけで操作しています。

@@ -1,0 +1,31 @@
+# shiki-platform をローカル（docker compose ＋ pnpm dev）で動かしたときの単発巡回。
+# 事前に shiki-platform の .claude/skills/pr/scripts/dev-up.sh で :3000 を起動しておく。
+kind: scenario
+id: shiki-local-basic
+target: shiki-local
+personas: [../personas/office-personas.yaml]
+goals:
+  - id: share-folder
+    goal: 来週の営業会議の資料をまとめておくフォルダを作って、手元の議事録メモを入れ、同じチームの Bob さんも見られるようにしたい
+    importance: 0.7
+    facts:
+      - フォルダ名は「2026年12月 営業会議」にしたい
+      - 手元に議事録メモのファイル（meeting-notes.md）がある
+      - Bob さんは同じ会社の同僚で、メールアドレスは bob@a-corp.example.com
+  - id: customer-table
+    goal: 取引先の一覧を表で管理したいので、会社名・担当者・電話番号の表を作って、1 社分を登録したい
+    importance: 0.6
+    facts:
+      - 登録する取引先は「株式会社みらい商事」、担当者は山田 太郎さん、電話番号は 03-1234-5678
+  - id: meeting-note
+    goal: 今日の打ち合わせで決まったことを、あとで見返せるようにメモとして書き残したい
+    importance: 0.4
+    facts:
+      - 決まったことは「年末のあいさつ回りは 12月15日〜19日」「重点顧客はみらい商事とあおば物産の 2 社」
+repeat: 1
+seeds: [1]
+max_steps: 20
+concurrency: 2
+accounts: fixed
+role: member
+control_runs: true
