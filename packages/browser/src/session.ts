@@ -45,6 +45,11 @@ export async function selectByText(loc: Locator, value: string): Promise<string>
   return hit.label;
 }
 
+/** 開いたまま配信を続けるリクエスト（EventSource・SSE の受信）。応答待ちに数えない。 */
+export function isStreamingRequest(r: Pick<Request, "resourceType" | "headers">): boolean {
+  return r.resourceType() === "eventsource" || (r.headers()["accept"] ?? "").includes("text/event-stream");
+}
+
 /** ID を含む URL パスを正規化する（/expenses/123 → /expenses/:id）。 */
 export function normalizeRoute(url: string): string {
   try {
@@ -92,7 +97,8 @@ export class BrowserSession {
   private consoleErrors: string[] = [];
   private pageErrors: string[] = [];
   private failed: Diagnostics["failed_requests"] = [];
-  private inflight = 0;
+  /** 応答待ちのリクエスト。開いたままの配信（SSE など）は含めない（含めると画面が落ち着いたと判定できない） */
+  private readonly inflight = new Map<Request, number>(); // リクエスト → 開始時刻
   private axeChecked = new Set<string>();
   private axeSource?: string;
   last?: Observation;
@@ -116,13 +122,24 @@ export class BrowserSession {
       if (m.type() === "error") this.consoleErrors.push(m.text().slice(0, 300));
     });
     this.page.on("pageerror", (e) => this.pageErrors.push(String(e.message).slice(0, 300)));
-    this.page.on("request", () => this.inflight++);
-    this.page.on("requestfinished", () => this.inflight--);
+    this.page.on("request", (r: Request) => {
+      if (!isStreamingRequest(r)) this.inflight.set(r, Date.now());
+    });
+    // 画面を移ると、前の画面で応答待ちだったリクエストは finished も failed も出ないことがある。
+    // 残すと「落ち着かない画面」と判定し続け、毎回上限まで待つ（遅延の誤検知と忍耐の誤った減少）ので捨てる
+    this.page.on("framenavigated", (f) => {
+      if (f !== this.page.mainFrame()) return;
+      const now = Date.now();
+      for (const [r, at] of this.inflight) if (at < now && !r.isNavigationRequest()) this.inflight.delete(r);
+    });
+    this.page.on("requestfinished", (r: Request) => this.inflight.delete(r));
     this.page.on("requestfailed", (r: Request) => {
-      this.inflight--;
+      this.inflight.delete(r);
       if (!r.failure()?.errorText.includes("ERR_ABORTED")) this.failed.push({ method: r.method(), url: r.url(), status: 0, body_excerpt: r.failure()?.errorText });
     });
     this.page.on("response", async (r: Response) => {
+      // 応答の種類で配信と分かったもの（fetch で読む SSE など）は、終わるのを待たない
+      if ((r.headers()["content-type"] ?? "").includes("text/event-stream")) this.inflight.delete(r.request());
       if (r.status() >= 400 && r.request().resourceType() !== "image") {
         let body = "";
         try {
@@ -223,13 +240,21 @@ export class BrowserSession {
   }
 
   /** 通信と描画が落ち着くまで待つ（最大 waitMs）。所要時間を返す。 */
+  /** 応答待ちの数。15 秒を超えて残っているものは取り残し（イベントが来なかったもの）とみなして数えない。 */
+  private pendingCount(): number {
+    const stale = Date.now() - 15_000;
+    let n = 0;
+    for (const at of this.inflight.values()) if (at >= stale) n++;
+    return n;
+  }
+
   async settle(waitMs = 6000): Promise<number> {
     const t0 = Date.now();
     await this.page.waitForLoadState("domcontentloaded").catch(() => {});
     while (Date.now() - t0 < waitMs) {
-      if (this.inflight <= 0) {
+      if (this.pendingCount() === 0) {
         await new Promise((r) => setTimeout(r, 150));
-        if (this.inflight <= 0) break;
+        if (this.pendingCount() === 0) break;
       }
       await new Promise((r) => setTimeout(r, 100));
     }
@@ -407,7 +432,17 @@ export class BrowserSession {
           // ターゲット定義のファイルからの相対パスとして解決する
           const dir = (this.opts.target as { __dir?: string }).__dir ?? process.cwd();
           const path = isAbsolute(rel) ? rel : resolvePath(dir, rel);
-          await this.page.locator(`aria-ref=${action.ref}`).setInputFiles(path);
+          const loc = this.page.locator(`aria-ref=${action.ref}`);
+          const isFileInput = await loc.evaluate((el) => el instanceof HTMLInputElement && el.type === "file").catch(() => false);
+          if (isFileInput) await loc.setInputFiles(path);
+          else {
+            // 「アップロード」ボタンなど: 人と同じく押して、開いたファイル選択でファイルを選ぶ
+            const chooser = this.page.waitForEvent("filechooser", { timeout: 5000 });
+            await loc.click({ timeout: 5000 });
+            const fc = await chooser.catch(() => undefined);
+            if (!fc) return { ...base, ok: false, error: "押してもファイルを選ぶ画面が開かなかった", harness_error: false };
+            await fc.setFiles(path);
+          }
           break;
         }
         case "scroll":

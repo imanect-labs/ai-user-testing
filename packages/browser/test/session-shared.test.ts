@@ -48,3 +48,38 @@ describe("選択欄の見え方と操作", () => {
     await page.close();
   });
 });
+
+describe("画面が落ち着いたかの判定（settle）", () => {
+  it("画面を移ったときに取り残されたリクエストと、開いたままの SSE を待たない", async () => {
+    const { createServer } = await import("node:http");
+    const { BrowserSession } = await import("../src/session.ts");
+    const { TargetDef, PersonaBehavior, Rng } = await import("@aut/core");
+    const held: import("node:http").ServerResponse[] = [];
+    const srv = createServer((req, res) => {
+      if (req.url === "/slow") return void held.push(res); // 応答しない（画面を移ると取り残される）
+      if (req.url === "/sse") {
+        res.writeHead(200, { "content-type": "text/event-stream" });
+        res.write("data: hi\n\n");
+        return void held.push(res);
+      }
+      res.writeHead(200, { "content-type": "text/html" });
+      if (req.url === "/") res.end(`<p>first</p><script>fetch("/slow")</script>`);
+      else res.end(`<p>next</p><script>new EventSource("/sse")</script>`);
+    });
+    await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
+    const base = `http://127.0.0.1:${(srv.address() as { port: number }).port}`;
+    const target = TargetDef.parse({ kind: "target", id: "t", base_url: base, auth: { login: { form_login: { start: `${base}/`, selectors: { username: "#u", password: "#p", submit: "#s" }, success: { role: "button", name: "x" } } } } });
+    const s = new BrowserSession({ target, behavior: PersonaBehavior.parse({}), rng: new Rng(1), role: "member" });
+    try {
+      await s.start();
+      await s.page.goto(`${base}/`);
+      await new Promise((r) => setTimeout(r, 300));
+      await s.page.goto(`${base}/next`);
+      expect(await s.settle(6000)).toBeLessThan(3000);
+    } finally {
+      await s.close();
+      for (const r of held) r.destroy();
+      srv.close();
+    }
+  });
+});

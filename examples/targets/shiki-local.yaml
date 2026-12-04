@@ -12,9 +12,10 @@ allowed_origins:
   - http://localhost:8081
   - http://localhost:9000
 
+# 全員 alice（tenant a-corp）でログインする。シナリオで同僚の bob（同じ a-corp）と共有させるため。
+# alice は組織管理者でもあるが、管理画面は下の blocked で触らせない
 accounts:
-  - { id: bob, username: bob, password: password, role: member }      # tenant a-corp の一般社員
-  - { id: alice, username: alice, password: password, role: member }  # tenant a-corp（組織管理者でもある）
+  - { id: alice, username: alice, password: password, role: member }
 
 auth:
   login:
