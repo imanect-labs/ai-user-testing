@@ -284,6 +284,11 @@ export class BrowserSession {
     return obs;
   }
 
+  /** いまの画面の事実（期待の再判定用）。観測は作らない。 */
+  async currentFacts(): Promise<PageFacts> {
+    return collectFacts(this.page, []);
+  }
+
   /** 入力欄として表示されない編集領域（書式つきの本文など）に入力位置があるとき、それを伝える。 */
   private async caretHint(): Promise<string> {
     const hint = await this.page

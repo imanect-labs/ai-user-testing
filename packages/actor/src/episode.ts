@@ -157,7 +157,20 @@ export async function runEpisode(llm: Llm, session: BrowserSession, target: Targ
       const diag = session.takeDiagnostics(latencyMs);
       diag.transient = next.facts.transient;
       diag.axe_violations = terminal ? [] : await session.axeOnce(next.route);
-      const assertions = terminal ? [] : decision.assertions.map((a) => evaluate(a, obs.facts, next.facts));
+      let assertions = terminal ? [] : decision.assertions.map((a) => evaluate(a, obs.facts, next.facts));
+      // 表示が非同期で少し遅れて出るアプリがある。違反になった期待は、少し待ってからもう一度確かめる
+      // （直後の一瞬だけを見て「期待どおりにならない」とすると、実製品で誤検知が多くなる）
+      if (assertions.some((a) => a.result === "violated")) {
+        await new Promise((r) => setTimeout(r, 1500));
+        const later = await session.currentFacts().catch(() => undefined);
+        if (later)
+          assertions = decision.assertions.map((a, k) => {
+            const first = assertions[k]!;
+            if (first.result !== "violated") return first;
+            const again = evaluate(a, obs.facts, later);
+            return again.result === "violated" ? again : { ...again, detail: `${again.detail ?? ""}（1.5 秒後に成立）`.trim() };
+          });
+      }
       const changed = next.hash !== obs.hash || next.url !== obs.url;
       const progress = changed && outcome.ok && !assertions.some((a) => a.result === "violated");
       const error = (!outcome.ok && !outcome.harness_error) || diag.failed_requests.some((f) => f.status >= 500) || diag.page_errors.length > 0;

@@ -42,6 +42,10 @@ actor:
   files:
     meeting-notes.md: assets/meeting-notes.md
 
+# 手元の shiki はサーバがデバッグビルド（cargo run）、web が開発モード（next dev）で、本番より大幅に遅い。
+# 遅さの指摘は意味が無いので、閾値を上げてほぼ出さない（本番相当の環境では既定の 3000 に戻す）
+slow_response_ms: 15000
+
 known_limitations:
   - feature: AI チャット・社内検索・エージェント
     note: >-

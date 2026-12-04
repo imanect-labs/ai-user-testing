@@ -53,7 +53,7 @@ export async function analyzeRun(deps: AnalyzeDeps, runId: string): Promise<Anal
     const control = controls.find((c) => c.goal === ep.goal && c.started_at > ep.started_at);
     const cause = classifyFailure(ep, steps, control);
     failureCauses[ep.id] = cause;
-    const signals = deterministicSignals({ runId, episode: ep, steps });
+    const signals = deterministicSignals({ runId, episode: ep, steps, slowMs: deps.targetDef?.slow_response_ms });
     let llmFindings: Finding[] = [];
     if (llm && steps.length && cause !== "harness") {
       const controlNote = control

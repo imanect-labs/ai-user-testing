@@ -177,6 +177,8 @@ export const TargetDef = z.object({
       files: z.record(z.string(), z.string()).default({}), // file_id → パス（upload 用の架空ファイル）
     })
     .default({ bookmarks: {}, blocked: [], language: "ja", ime: "cdp_composition", files: {} }),
+  /** 「応答が遅い」とみなす時間（ミリ秒）。開発用のビルドなど遅さに意味が無い環境では大きくする */
+  slow_response_ms: z.number().int().positive().default(3000),
   known_limitations: z.array(z.object({ url: z.string().optional(), feature: z.string().optional(), note: z.string() })).default([]),
   knowledge: z
     .object({
