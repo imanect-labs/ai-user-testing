@@ -30,6 +30,10 @@ export async function replayEpisode(targetDef: TargetDef, login: { username: str
         else if (a.type === "back") await s.page.goBack();
         else if (a.type === "scroll") await s.page.mouse.wheel(0, a.direction === "down" ? 600 : -600);
         else if (a.type === "press") await s.page.keyboard.press(a.key);
+        else if (a.type === "type" && !a.ref) {
+          await s.page.keyboard.type(a.text);
+          if (a.submit) await s.page.keyboard.press("Enter");
+        }
         else if (st.outcome.locator) {
           const loc = locatorFrom(s.page, st.outcome.locator);
           if (a.type === "type") {

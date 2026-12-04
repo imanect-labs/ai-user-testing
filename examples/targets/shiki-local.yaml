@@ -14,6 +14,9 @@ allowed_origins:
 
 # 全員 alice（tenant a-corp）でログインする。シナリオで同僚の bob（同じ a-corp）と共有させるため。
 # alice は組織管理者でもあるが、管理画面は下の blocked で触らせない
+# データのテーブルは canvas で描かれ、アクセシビリティツリーに行・セルが出ない。画面写真も渡して見えるようにする
+vision_required: ["/data/*"]
+
 accounts:
   - { id: alice, username: alice, password: password, role: member }
 

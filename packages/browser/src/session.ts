@@ -276,11 +276,27 @@ export class BrowserSession {
       await this.page.screenshot({ path: screenshot }).catch(() => (screenshot = undefined));
     }
     const transientLine = transient.length ? `\n（一瞬表示されたメッセージ: ${transient.join(" / ")}）` : "";
+    const caret = await this.caretHint();
     const title = await this.page.title().catch(() => "");
     const header = `画面: ${title}（${new URL(url).pathname}）`;
-    const obs: Observation = { view: { ...view, text: `${header}\n${view.text}${transientLine}` }, raw, hash: sha256(raw).slice(0, 16), url, route, title, facts, screenshot };
+    const obs: Observation = { view: { ...view, text: `${header}\n${view.text}${transientLine}${caret}` }, raw, hash: sha256(raw).slice(0, 16), url, route, title, facts, screenshot };
     this.last = obs;
     return obs;
+  }
+
+  /** 入力欄として表示されない編集領域（書式つきの本文など）に入力位置があるとき、それを伝える。 */
+  private async caretHint(): Promise<string> {
+    const hint = await this.page
+      .evaluate(() => {
+        const el = document.activeElement as HTMLElement | null;
+        if (!el || !el.isContentEditable) return "";
+        const named = el.getAttribute("aria-label") || el.getAttribute("role");
+        if (named) return ""; // 入力欄として見えている
+        const text = (el.innerText || "").trim().replace(/\s+/g, " ");
+        return text ? `本文の編集領域（今の内容: ${text.slice(0, 60)}${text.length > 60 ? "…" : ""}）` : "本文の編集領域（空）";
+      })
+      .catch(() => "");
+    return hint ? `\n（入力位置: ${hint}。ref を付けない type でここに打てる）` : "";
   }
 
   private async drainTransient(): Promise<string[]> {
@@ -385,6 +401,20 @@ export class BrowserSession {
           break;
         }
         case "type": {
+          if (!action.ref) {
+            // ref なし: いま入力位置がある所（クリックして選んだ本文など）に打つ
+            const editable = await this.page.evaluate(() => {
+              const el = document.activeElement as HTMLElement | null;
+              return !!el && (el.isContentEditable || el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && !["button", "submit", "checkbox", "radio", "file"].includes(el.type)));
+            });
+            if (!editable) return { ...base, ok: false, error: "入力できる場所が選ばれていない（先に入力したい所をクリックする）" };
+            const typos = injectTypos(action.text, b, rng);
+            if (typos.injected.length) base.injected = { kind: "typo", detail: typos.injected.join(", ") };
+            if (needsIme(typos.text) && this.opts.target.actor.ime === "cdp_composition") await imeType(this.page, typos.text);
+            else await this.page.keyboard.type(typos.text, { delay: 10 });
+            if (action.submit) await this.page.keyboard.press("Enter");
+            break;
+          }
           const n = this.refNode(action.ref);
           if (!n) return { ...base, ok: false, error: `ref ${action.ref} は今の画面に無い` };
           const loc = this.page.locator(`aria-ref=${action.ref}`);

@@ -83,3 +83,36 @@ describe("画面が落ち着いたかの判定（settle）", () => {
     }
   });
 });
+
+describe("入力欄として見えない編集領域への入力", () => {
+  it("本文をクリックしてから ref なしの type で打てる。入力位置は観測に出る。何も選んでいなければ失敗する", async () => {
+    const { createServer } = await import("node:http");
+    const { BrowserSession } = await import("../src/session.ts");
+    const { TargetDef, PersonaBehavior, Rng } = await import("@aut/core");
+    const srv = createServer((_req, res) => {
+      res.writeHead(200, { "content-type": "text/html" });
+      res.end(`<h1>ノート</h1><div id="ed" contenteditable="true" style="min-height:80px;border:1px solid #ccc"><p>入力するか、「/」でコマンドを呼び出す…</p></div>`);
+    });
+    await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
+    const base = `http://127.0.0.1:${(srv.address() as { port: number }).port}`;
+    const target = TargetDef.parse({ kind: "target", id: "t", base_url: base, actor: { ime: "fill" }, auth: { login: { form_login: { start: `${base}/`, selectors: { username: "#u", password: "#p", submit: "#s" }, success: { role: "button", name: "x" } } } } });
+    const s = new BrowserSession({ target, behavior: PersonaBehavior.parse({ typing: { error_rate: 0, ime_error_rate: 0 } }), rng: new Rng(1), role: "member" });
+    try {
+      await s.start();
+      await s.page.goto(`${base}/`);
+      const before = await s.act({ type: "type", text: "決定事項" });
+      expect(before.ok).toBe(false); // 入力位置が無い
+      expect(before.error).toContain("入力できる場所が選ばれていない");
+      const box = (await s.page.locator("#ed").boundingBox())!;
+      await s.act({ type: "click_at", x: box.x + 20, y: box.y + 20 });
+      const obs = await s.observe();
+      expect(obs.view.text).toContain("入力位置: 本文の編集領域");
+      const r = await s.act({ type: "type", text: "年末のあいさつ回りは12月15日から" });
+      expect(r.ok).toBe(true);
+      expect(await s.page.locator("#ed").innerText()).toContain("年末のあいさつ回りは12月15日から");
+    } finally {
+      await s.close();
+      srv.close();
+    }
+  });
+});

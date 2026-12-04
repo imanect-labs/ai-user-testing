@@ -16,7 +16,8 @@ export const BrowserAction = z.discriminatedUnion("type", [
   z.object({ type: z.literal("observe"), with_screenshot: z.boolean().optional() }),
   z.object({ type: z.literal("click"), ref: z.string() }),
   z.object({ type: z.literal("click_at"), x: z.number(), y: z.number() }),
-  z.object({ type: z.literal("type"), ref: z.string(), text: z.string(), submit: z.boolean().optional() }),
+  // ref を省くと、いま入力位置（カーソル）がある所に打つ（書式つきの本文など、入力欄として見えない編集領域）
+  z.object({ type: z.literal("type"), ref: z.string().nullish(), text: z.string(), submit: z.boolean().optional() }),
   z.object({ type: z.literal("select"), ref: z.string(), value: z.string() }),
   z.object({ type: z.literal("check"), ref: z.string() }),
   z.object({ type: z.literal("hover"), ref: z.string() }),
