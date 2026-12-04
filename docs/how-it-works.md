@@ -555,6 +555,8 @@ flowchart TD
 設定の `investigation.enabled: true` で、実行の分析の後に自動で調べる（上限は `investigation.max_clusters`）。手動では `aut investigate <runId>`。
 いまは `codex` ランタイムでだけ動く（調査役の役割 `investigator` に codex を割り当てる）。
 
+実製品（shiki-platform）の 18 件では、人の仕分けとの一致は 18 件中 13 件だった。実在の問題を捨てた件も、誤検知を実在とした件も無く、1 件あたり約 $0.01・約 1 分だった（[evaluation-shiki.md §7](./evaluation-shiki.md#7-調査役による仕分けの自動化)）。
+
 ---
 
 ## 7. 報告: 重複判定と承認つきの起票

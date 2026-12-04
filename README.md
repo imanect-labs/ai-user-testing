@@ -10,6 +10,8 @@ For B2B products there is also a **company simulation** mode. You declare a virt
 > [shiki-platform](https://github.com/imanect-labs/shiki-platform), an open-source business SaaS, run locally.
 > On shiki, a run of 17 episodes cost about $0.09. In the final run, 8 of 18 reported issue clusters were confirmed as real
 > problems, among them a sharing bug and a data grid that screen readers cannot read. 4 were false positives and 6 need human judgment.
+> The investigator agent then re-checked the same 18 clusters. It agreed with that manual triage on 13 of 18, discarded no real issue,
+> and promoted no false positive, at about $0.01 per issue.
 > Not yet validated: production-like environments, per-persona accounts on real products, and company simulation on a real product.
 > Details: [docs/evaluation-shiki.md](docs/evaluation-shiki.md) (Japanese). Expect rough edges and breaking changes.
 
