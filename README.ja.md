@@ -9,8 +9,12 @@
 B2B 向けには**会社シミュレーション**があります。仮想の会社（部署・上長関係・方針）を宣言的に定義すると、社員エージェントが仮想の営業日の中で日常業務として製品を使います。
 「上長の休暇中に承認が止まる」「異動後も承認者が旧上長のまま」のような、組織と時間の中でしか起きない問題を見つけます。
 
-> **状態: 初期版（v0.1）。** 同梱のデモアプリに対しては一通り動き、中核は LLM を使わないテストで検証しています。
-> 粗い部分や互換性のない変更がありえます。実装状況は [docs/implementation-status.md](docs/implementation-status.md)。
+> **状態: 初期版（v0.1）。** 実際の LLM で、同梱のデモアプリと実製品の両方に対して試しています。
+> 実製品は、手元で動かした公開の業務 SaaS [shiki-platform](https://github.com/imanect-labs/shiki-platform) です。
+> shiki では 17 エピソードの 1 回が約 $0.09。最終回の課題 18 件のうち 8 件は実在の問題でした（共有の表示の不具合、読み上げソフトで読めない表など）。
+> 誤検知は 4 件、人の判断が要るものが 6 件でした。
+> 本番相当の環境、実製品でのペルソナごとのアカウント、実製品での会社シミュレーションはまだ確かめていません。
+> 詳しくは [docs/evaluation-shiki.md](docs/evaluation-shiki.md)。粗い部分や互換性のない変更がありえます。
 
 ## 使い方
 
@@ -76,6 +80,7 @@ pnpm aut -c examples/aut.config.yaml serve
 | --- | --- |
 | [docs/usage.md](docs/usage.md) | 使い方 |
 | [docs/how-it-works.md](docs/how-it-works.md) | 仕組み（図解） |
+| [docs/evaluation-shiki.md](docs/evaluation-shiki.md) | 実製品（shiki-platform）での評価 |
 | [docs/implementation-status.md](docs/implementation-status.md) | 実装状況と実測結果 |
 | [docs/draft.md](docs/draft.md) | 初期の構想（原文） |
 | [docs/requirements.md](docs/requirements.md) | 要件定義書 |

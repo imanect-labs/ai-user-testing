@@ -6,8 +6,12 @@ AI personas use your real web app in a real browser. Their thoughts and actions 
 
 For B2B products there is also a **company simulation** mode. You declare a virtual company (departments, managers, policies), and employee agents use the product as part of their everyday work over simulated business days. This surfaces problems that only appear in an organization over time, such as approvals that stall when a manager is on leave, or approval routes that still point at the old manager after a transfer.
 
-> **Status: early (v0.1).** It works end to end against the bundled demo app, and the core is covered by tests that need no LLM.
-> Expect rough edges and breaking changes. See [docs/implementation-status.md](docs/implementation-status.md) (Japanese).
+> **Status: early (v0.1).** Tried with real LLMs on the bundled demo app and on a real product:
+> [shiki-platform](https://github.com/imanect-labs/shiki-platform), an open-source business SaaS, run locally.
+> On shiki, a run of 17 episodes cost about $0.09. In the final run, 8 of 18 reported issue clusters were confirmed as real
+> problems, among them a sharing bug and a data grid that screen readers cannot read. 4 were false positives and 6 need human judgment.
+> Not yet validated: production-like environments, per-persona accounts on real products, and company simulation on a real product.
+> Details: [docs/evaluation-shiki.md](docs/evaluation-shiki.md) (Japanese). Expect rough edges and breaking changes.
 
 ## How it works (one paragraph)
 
@@ -111,6 +115,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Security reports: [SECURITY.md](SECURITY
 | [docs/design.md](docs/design.md) | Design |
 | [docs/verification-strategy.md](docs/verification-strategy.md) | Verification strategy |
 | [docs/research.md](docs/research.md), [docs/research/](docs/research/) | Research survey and design decisions |
+| [docs/evaluation-shiki.md](docs/evaluation-shiki.md) | Evaluation on a real product (shiki-platform) |
 | [docs/implementation-status.md](docs/implementation-status.md) | Implementation status and measured results |
 
 ## License
