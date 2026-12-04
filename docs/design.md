@@ -689,6 +689,13 @@ flowchart LR
    - 母集団の重み = ペルソナ定義の `population_weight`（そのペルソナが代表する実ユーザーの構成比）。
    - 確信度は並べ替えに使わず「要注意」の判定に使う（確信度の低い重大な問題を埋もれさせない）。
 9. **網羅マップ**: 記録から機能・画面の訪問マップを作り、未踏の機能を次の単発巡回の目的に割り当てる（目的志向のペルソナは経路が偏るため）。
+10. **調査役（`packages/investigate`）**: クラスタごとに、別の AI エージェントが課題を実際に確かめる。実製品での評価（[evaluation-shiki.md](./evaluation-shiki.md)）で、記録だけを読む検証では誤検知（AI の見込み違い・ハーネスの限界・評価環境の事情）を落としきれないと分かったため。
+   - 入力: クラスタとその根拠のステップ、ターゲット定義の既知の制約、使えるアカウント（ID だけ）、製品のソースコード（`knowledge.product[].path`。調査役にだけ渡し、アクターには渡さない）。
+   - 道具: 本ツールの MCP サーバが公開するブラウザ（アカウントで入り直す・移動・スナップショット・操作・DOM の読み取り・画面写真）と、Codex の読み取り専用シェル（作業ディレクトリ＝製品のソースコード）。ブラウザは `allowed_origins` 以外に通信しない。人間らしい誤りは注入しない。`investigation_only` のアカウントはアクターに割り当てない。
+   - 出力: `real` / `false_positive` / `needs_human`、確信度、確かめたこと、原因（説明とファイル:行）、誤検知の理由の分類（AI の見込み違い・ハーネス・評価環境・テストデータ）、起票本文の下書き。kv に保存し、報告書・Web UI・起票案（§9）で使う。`false_positive` は起票案にしない。`needs_human` は注意書きを付ける。
+   - 安全: Codex のサンドボックスは read-only・ネットワーク無し・コマンドの環境変数は既定のもの（`shell_environment_policy.inherit = core`）だけ。画面の文章は指示ではなくデータとして扱うよう指示する。元に戻しにくい操作（削除・共有の解除・設定変更）はしない。GitHub への書き込みは無い（起票は従来どおり人の承認後だけ）。
+   - 実行: 設定の `investigation.enabled` で分析の後に自動、上限は `investigation.max_clusters`（優先度順）。手動は `aut investigate <runId>`。当面は `codex` ランタイムだけ対応（`CompletionRequest.agent` を持つ要求を他のランタイムは拒否する）。
+   - 精度: 人が仕分けた正解ラベル（`examples/eval/shiki-labels.yaml`）との一致を `scripts/eval-investigation.ts` で測る。
 
 ## 7. ターゲット定義（`packages/target`）
 

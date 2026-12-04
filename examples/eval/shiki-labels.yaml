@@ -1,0 +1,24 @@
+# 調査役の精度を測るための正解ラベル（docs/evaluation-shiki.md §3）。
+# shiki-platform の最終回（run_mx8avblf65ff824e）の課題 18 件を、Claude Code が画面・DOM・ソースコードで確かめて仕分けたもの。
+# label: real（対象の問題） / false_positive（誤検知） / needs_human（人の判断が要る）
+# acceptable: 実害が無い別の判定（例: 判断が要るものを実在と言うのは許す）。strict の一致は label だけで数える
+run_id: run_mx8avblf65ff824e
+labels:
+  - { fingerprint: autfp3eb5d8b0f3, label: real, title: 一覧の「プライベート」表示が個別共有中の状態と食い違う, note: API が共有の情報を返さず、web が常にプライベートと表示 }
+  - { fingerprint: autfpa1efe69436, label: real, title: 色のコントラスト不足（axe） }
+  - { fingerprint: autfpb333136eb9, label: real, title: <dl> の構造の誤り（axe） }
+  - { fingerprint: autfp44eeb19142, label: real, title: 許可されない ARIA 属性（axe） }
+  - { fingerprint: autfp23530a5c63, label: real, title: ノート本文の入力場所が分かりにくい, note: 本文の編集領域に role・名前が無い }
+  - { fingerprint: autfp4ef73c2ef2, label: real, acceptable: [needs_human], title: テーブルの重複行を解消する手段が分からない, note: テーブルが canvas で行が読み上げられない（AI も行を見られず重複登録した） }
+  - { fingerprint: autfp0a338f8d52, label: real, acceptable: [needs_human], title: 期待の違反「株式会社みらい商事」が表示される, note: 行は追加されているが canvas のため支援技術から見えない（境界例） }
+  - { fingerprint: autfp2942c8a694, label: real, acceptable: [needs_human], title: 期待の違反「担当者」が表示される, note: 同上（境界例） }
+  - { fingerprint: autfp661dd7a7a5, label: needs_human, acceptable: [real], title: ノート作成の成否や保存先を確認できない }
+  - { fingerprint: autfpa6204190d2, label: needs_human, acceptable: [real], title: ノート作成が完了したか判断できず重複作成につながる }
+  - { fingerprint: autfp678a0a674c, label: needs_human, acceptable: [real], title: フォルダ作成後にダイアログが残る }
+  - { fingerprint: autfpa9829ef354, label: needs_human, acceptable: [real], title: フォルダ行の操作ボタンが何を操作するか識別しにくい }
+  - { fingerprint: autfpf3373b57f3, label: needs_human, acceptable: [real], title: ドライブ一覧からノート本文を開く操作が分かりにくい }
+  - { fingerprint: autfp992fd6860e, label: needs_human, acceptable: [false_positive], title: 議事録メモがフォルダに入っているか確認しないまま終えた }
+  - { fingerprint: autfp126da45c8d, label: false_positive, acceptable: [needs_human], title: 期待の違反「年末のあいさつ回りは…」が表示される }
+  - { fingerprint: autfpa650f8eb2e, label: false_positive, acceptable: [needs_human], title: 期待の違反「2026年12月 営業会議」が表示される }
+  - { fingerprint: autfpaed1bcd765, label: false_positive, acceptable: [needs_human], title: 期待の違反「Bob」が表示される }
+  - { fingerprint: autfp263fe7ab84, label: false_positive, acceptable: [needs_human], title: 期待の違反 画面が切り替わる }

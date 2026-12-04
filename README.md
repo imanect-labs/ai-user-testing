@@ -30,6 +30,13 @@ Analysis runs afterwards on the recorded log:
 - clustering of duplicates;
 - prioritization by exposure across personas.
 
+Then an **investigator agent** re-checks each issue the way a QA engineer would:
+- it reproduces the issue in the app, logging in as other accounts to see other perspectives;
+- it inspects the DOM;
+- it reads the product source (read-only) to locate the cause.
+
+It labels each issue real, false positive, or needs human judgment. False positives are not drafted, and real issues are drafted with the root cause (file:line).
+
 Before a finding becomes an issue draft, it is checked for duplicates against your own past records and the target repository's GitHub issues. Diagrams: [docs/how-it-works.md](docs/how-it-works.md) (Japanese).
 
 ## Quick start (bundled demo app)
@@ -90,6 +97,7 @@ To test your own app, write a target definition (URL, login, how to create tenan
 | `packages/actor` | Harness-driven episode loop |
 | `packages/scenario` | Single-scenario mode and deterministic replay |
 | `packages/analysis` | Signals → failure-cause classification → findings → verification → severity → clusters |
+| `packages/investigate` | Investigator agent: reproduce, inspect the DOM, read the product source, label real / false positive / needs judgment |
 | `packages/report` | Duplicate detection (internal records + GitHub), approval-gated filing, reports |
 | `packages/persona` | Two-stage persona generation and diversity checks |
 | `packages/sim` | Company simulation (virtual clock, GM, employees, observer, engine) |

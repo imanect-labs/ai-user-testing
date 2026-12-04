@@ -27,13 +27,19 @@ llm:
     dedup:       { runtime: codex, model: gpt-6-luna }
     persona_gen: { runtime: codex }
     worldbuild:  { runtime: codex }
+    investigator: { runtime: codex, model: gpt-6-luna }   # 調査役（課題を実際に確かめる。codex でだけ動く）
   profiles:
     dev-eval:                       # 開発時の検証: Haiku（Anthropic の API キー）
       all: { runtime: native, provider: anthropic, model: claude-haiku-5-5 }
+      roles: { investigator: { runtime: codex, model: gpt-6-luna } }   # 調査役は codex で
     openai-api:                     # OpenAI の API キーで自前ループ（このリポジトリの CI・クラウド検証で使用）
       all: { runtime: native, provider: openai, model: gpt-6-luna }
+      roles: { investigator: { runtime: codex, model: gpt-6-luna } }   # 調査役は codex で
     codex-api:                      # Codex を API キーで（ChatGPT ログインが無い環境の検証用）
       all: { runtime: codex, model: gpt-6-luna }
+investigation:
+  enabled: false        # true で、実行の分析の後に課題を自動で確かめる（手動は aut investigate <runId>）
+  max_clusters: 8
 budget:
   monthly_usd: 100
   daily_usd: 8

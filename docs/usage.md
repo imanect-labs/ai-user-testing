@@ -118,7 +118,42 @@ work_catalog:
 会社定義では、部署ごとに表示名・対象側の権限ロール・担当業務・その部署だけが知っていることを書く（[how-it-works.md §5.2](./how-it-works.md#52-会社の生成)、例は `examples/companies/mikan-trading.yaml`）。
 `role` が `work_catalog[].roles` と合う社員に、その業務が発生する。
 
-## 4. 課題を GitHub に起票する
+## 4. 課題を確かめる（調査役）
+
+分析で出た課題を、**調査役**（別の AI エージェント）が実際に確かめ、「実在／誤検知／判断が要る」を根拠つきで判定する（仕組みは [how-it-works.md §6.5](./how-it-works.md#65-調査役-課題を実際に確かめる)）。
+誤検知と判定したものは起票案にしない。実在と判定したものは、原因の箇所（ファイル:行）つきの本文になる。
+
+```yaml
+# 全体設定
+investigation:
+  enabled: true        # 実行の分析の後に自動で調べる（false でも aut investigate で手動で調べられる）
+  max_clusters: 8      # 1 回の実行で調べる上限（優先度の高い順）
+llm:
+  roles:
+    investigator: { runtime: codex, model: gpt-6-luna }   # いまは codex でだけ動く
+```
+
+```yaml
+# ターゲット定義
+knowledge:
+  product:
+    - { path: ../../../my-app }   # 製品のソースコード（調査役だけが読み取り専用で読む。AI 被験者には渡さない）
+accounts:
+  - { id: alice, username: alice, password: { env: MYAPP_ALICE_PASSWORD } }
+  # 調査役だけが使うアカウント（共有された側から見えるかなど、別の立場から確かめる）
+  - { id: bob, username: bob, password: { env: MYAPP_BOB_PASSWORD }, investigation_only: true }
+```
+
+```bash
+pnpm aut investigate <runId>                 # 優先度の高い課題から上限まで調べる
+pnpm aut investigate <runId> --cluster <id>  # 特定の課題だけ
+pnpm aut investigate <runId> --redo          # 調べ済みも調べ直す
+```
+
+結果は Web UI の実行の画面（「調査」の列）、報告書（Markdown / JSON）、`~/.aut/runs/<runId>/investigations.json` に出る。
+ソースコードが無くても、画面と DOM だけで判定する（原因の箇所は出ない）。
+
+## 5. 課題を GitHub に起票する
 
 全体設定の `report.sinks` に GitHub を足す。
 
@@ -141,7 +176,7 @@ report:
 - 起票先が public のリポジトリでは、セキュリティ関連の課題は起票されない。
 - スクリーンショットの添付（`gh --attach`）には gh 2.99 以降が必要。古い gh ではリンクだけを本文に書く。
 
-## 5. コマンド
+## 6. コマンド
 
 全コマンド共通のオプション: `-c <設定ファイル>`（既定 `aut.config.yaml`）、`-p <プロファイル>`。
 
@@ -150,6 +185,7 @@ report:
 | `aut run scenario <file> [--no-analyze]` | 単発モード |
 | `aut sim <file> [--no-analyze]` | 会社シミュレーション |
 | `aut analyze <runId>` | 記録から分析だけやり直す（終了コード 2 は分析が一部失敗） |
+| `aut investigate <runId> [--cluster id] [--limit n] [--redo]` | 課題を調査役に確かめさせる |
 | `aut runs` | 実行の一覧 |
 | `aut report build <runId>` | 起票案を作り、報告書を出力する |
 | `aut report export <runId> [-o dir]` | 報告書（Markdown / JSON）だけを出力する |
@@ -159,7 +195,7 @@ report:
 
 リポジトリ内では `pnpm aut ...` で実行する。
 
-## 6. 予算
+## 7. 予算
 
 ```yaml
 budget:
@@ -173,7 +209,7 @@ LLM を呼ぶ前に見積もり、どれかの上限を超えるなら呼ばず�
 サブスクの Codex は実費ゼロだが、API 換算額が Web UI の「費用」に出る。
 目安（OpenAI API・`gpt-6-luna` での実測）: 単発 5 エピソードで約 $0.03、会社 6 人 × 5 営業日で約 $0.14。
 
-## 7. 困ったとき
+## 8. 困ったとき
 
 | 症状 | 対処 |
 | --- | --- |
@@ -181,8 +217,10 @@ LLM を呼ぶ前に見積もり、どれかの上限を超えるなら呼ばず�
 | `analyze` が終了コード 2・401 で失敗する | API キーの環境変数を確認する。プロキシ環境では `NODE_USE_ENV_PROXY=1`（`pnpm aut` には付いている） |
 | 予算で止まった | `budget` を上げるか、`aut runs` と Web UI の「費用」で使用額を確認する |
 | ログインに失敗する | ターゲット定義の `auth.login.form_login.selectors` と `success` を、実際の画面に合わせる |
+| 調査役が「codex ランタイムでだけ動きます」で止まる | 役割 `investigator` に `codex` を割り当てる（プロファイルの `all` が native でも、`roles.investigator` で上書きできる） |
+| 誤検知が多い（とくに「期待した結果にならない」） | 調査役を有効にする。開発用ビルドで遅さの指摘が出るなら、ターゲット定義の `slow_response_ms` を上げる |
 
-## 8. 現状の制約
+## 9. 現状の制約
 
 - 定期実行（設定の `schedules`）と Webhook による自律実行は未実装。
 - Claude Code / opencode ランタイムは既定で無効（`llm.runtimes` で有効にする）。実アカウントでは未検証。

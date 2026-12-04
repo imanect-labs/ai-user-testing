@@ -41,7 +41,13 @@ pnpm aut -c examples/aut.config.yaml serve
 - 既定のランタイムは **Codex（ChatGPT ログイン）**。一度だけ `CODEX_HOME=~/.aut/codex-home codex login` を実行する。
 - `-p openai-api` は OpenAI の API キー、`-p dev-eval` は Anthropic の API キー（Haiku）での自前ループ。
 - 実行のたびに `reports/` に Markdown / JSON の報告書が出る（承認不要）。GitHub の起票先を `report.sinks` に書くと、課題が**承認待ち**に積まれる。
-- 主なコマンド: `aut runs`、`aut analyze <runId>`（分析だけやり直す）、`aut report build|export|sync`、`aut config validate|schema`。
+- 主なコマンド: `aut runs`、`aut analyze <runId>`（分析だけやり直す）、`aut investigate <runId>`（課題を調査役に確かめさせる）、`aut report build|export|sync`、`aut config validate|schema`。
+- 分析で出た課題は、**調査役**（別の AI エージェント）が実際に確かめ直せる。調査役は次のことを行う。
+  - 別のアカウントでも入って画面で再現する。
+  - DOM を調べる。
+  - 製品のソースコードを読み取り専用で読み、原因の箇所を探す。
+
+  そのうえで「実在／誤検知／判断が要る」を判定する。誤検知は起票案にしない（設定の `investigation.enabled`）。
 
 ## 安全に使うために
 
@@ -65,6 +71,7 @@ pnpm aut -c examples/aut.config.yaml serve
 | `packages/actor` | ハーネス主導のエピソード実行 |
 | `packages/scenario` | 単発モード、決定的再生 |
 | `packages/analysis` | シグナル → 原因分類 → 所見 → 検証 → 重大度 → クラスタ |
+| `packages/investigate` | 調査役（再現・DOM の確認・製品のソースコードで原因の特定・判定） |
 | `packages/report` | 内部と GitHub の二重照合による重複判定、承認必須の起票、報告書 |
 | `packages/persona` | 2 段階のペルソナ生成と多様性検査 |
 | `packages/sim` | 会社シミュレーション（仮想時計・GM・社員・Observer・エンジン） |
