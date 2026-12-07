@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { type AutConfig, type RoleConfig, type Role, nowIso, maskSecrets } from "@aut/core";
 import type { Store } from "@aut/store";
-import type { CompletionRequest, CompletionResult, Effort, Runtime } from "./types.ts";
+import type { CompletionRequest, CompletionResult, Effort, QuotaInfo, Runtime } from "./types.ts";
 import { BudgetExceeded, RateLimited, RuntimeViolation } from "./types.ts";
 import { NativeRuntime } from "./native.ts";
 import { CodexRuntime } from "./codex.ts";
@@ -184,6 +184,7 @@ export class Llm {
       const prompt = attempt === 0 ? req.prompt : `${req.prompt}\n\n（前回の出力は形式が不正でした: ${last?.message}。指定の JSON 形式だけを出力してください）`;
       const raw = await this.callRuntime(rt, rc, { ...req, prompt, temperature: req.temperature ?? rc.temperature, effort: req.effort ?? this.effortFor(req.role, rc) }, model);
       this.record(req, rc, raw);
+      this.saveQuota(rt);
       if (raw.violations?.length) throw new RuntimeViolation(`ランタイムが禁止されたツールを使いました: ${raw.violations.join("; ")}`, raw.violations);
       if (!req.schema) {
         const res = { ...raw, data: raw.text } as CompletionResult<string>;
@@ -222,6 +223,7 @@ export class Llm {
       } catch (e) {
         if (!(e instanceof RateLimited)) throw e;
         limited = e;
+        this.saveQuota(rt);
         const reset = e.resetsAt ? Date.parse(e.resetsAt) : NaN;
         // 回復時刻が分かればその少し後まで。分からなければ backoff_sec × 2^attempt
         waitMs = Number.isFinite(reset) ? Math.max(5_000, reset - this.now() + 15_000) : rl.backoff_sec * 1000 * 2 ** attempt;
@@ -237,6 +239,19 @@ export class Llm {
       this.emitRate({ phase: "waiting", role: req.role, runtime: rt.id, message: limited.message, resetsAt, waitMs, attempt });
       await this.sleep(waitMs, req.signal);
     }
+  }
+
+  /** 利用枠の状況を保存する（Web UI・使用量の確認用。kv の quota:<ランタイム>） */
+  private saveQuota(rt: Runtime): void {
+    if (!this.store || !rt.quota?.size) return;
+    this.store.putKv(`quota:${rt.id}`, [...rt.quota.values()]);
+  }
+
+  /** 生成済みのランタイムの利用枠の状況 */
+  quotas(): Record<string, QuotaInfo[]> {
+    const out: Record<string, QuotaInfo[]> = {};
+    for (const [k, rt] of this.runtimes) if (rt.quota?.size) out[k] = [...rt.quota.values()];
+    return out;
   }
 
   private emitRate(e: RateLimitEvent): void {

@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import { BUILTIN_TOOL_NAMES } from "@anthropic-ai/claude-agent-sdk";
-import { ClaudeCodeRuntime, claudeCodeOptions, loadClaudeSdk, startMockAnthropic, anthropicToolNames, createAdapterRuntime, RateLimited, type ClaudeCodeRuntimeOptions } from "../src/index.ts";
-import { LlmConfig } from "@aut/core";
+import { ClaudeCodeRuntime, Llm, claudeCodeOptions, loadClaudeSdk, scanClaudeMessages, startMockAnthropic, anthropicToolNames, createAdapterRuntime, RateLimited, type ClaudeCodeRuntimeOptions, type RateLimitEvent } from "../src/index.ts";
+import { AutConfig, LlmConfig } from "@aut/core";
 
 const BANNED = ["Bash", "Read", "Write", "Edit", "MultiEdit", "Glob", "Grep", "WebFetch", "WebSearch", "Task", "Agent", "Skill", "TodoWrite", "NotebookEdit", "LS"];
 
@@ -104,6 +104,40 @@ describe("ClaudeCodeRuntime（claude CLI → モック Messages API）", () => {
       await mock.close();
     }
   }, 90_000);
+
+  it("429 を受けたら Llm が待ってから同じ要求をやり直し、2 回目で応答を得る", async () => {
+    const mock = await startMockAnthropic((_b, n) => (n === 0 ? { error: { status: 429, type: "rate_limit_error", message: "Rate limited" } } : { text: "再開できた" }));
+    try {
+      const rt = new ClaudeCodeRuntime(rtOpts(mock.url));
+      const config = AutConfig.parse({ llm: { runtimes: { "claude-code": { enabled: true } }, roles: { actor: { runtime: "claude-code", model: "claude-haiku-5-5" } } } });
+      const slept: number[] = [];
+      const llm = new Llm(config, undefined, { "claude-code": rt }, { sleep: async (ms) => void slept.push(ms) });
+      const events: RateLimitEvent[] = [];
+      llm.onRateLimit((e) => events.push(e));
+      const r = await llm.complete({ role: "actor", system: "s", prompt: "p" });
+      expect(r.text).toBe("再開できた");
+      expect(slept).toHaveLength(1);
+      expect(events.map((e) => e.phase)).toEqual(["waiting", "resumed"]);
+    } finally {
+      await mock.close();
+    }
+  }, 90_000);
+
+  it("rate_limit_event から利用枠の使用率と回復時刻を拾い、rejected は RateLimited の回復時刻にする", () => {
+    const at = 1_800_000_000;
+    const s = scanClaudeMessages(
+      [
+        { type: "rate_limit_event", rate_limit_info: { status: "allowed_warning", rateLimitType: "five_hour", utilization: 0.82, resetsAt: at } },
+        { type: "rate_limit_event", rate_limit_info: { status: "rejected", rateLimitType: "seven_day", utilization: 1, resetsAt: at + 60 } },
+      ] as any,
+      false,
+    );
+    expect(s.quota.map((q) => [q.kind, q.status, q.utilization])).toEqual([
+      ["five_hour", "allowed_warning", 0.82],
+      ["seven_day", "rejected", 1],
+    ]);
+    expect(s.rateLimit?.resetsAt).toBe(new Date((at + 60) * 1000).toISOString());
+  });
 
   it("委任方式: 本ツールの MCP（Streamable HTTP）だけが見え、dontAsk でも MCP ツールは呼べる", async () => {
     const calls: any[] = [];

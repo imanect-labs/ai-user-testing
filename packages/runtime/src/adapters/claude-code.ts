@@ -6,7 +6,7 @@ import { checkSourceAccess, dropSecretFileLines, realRoot, SOURCE_READ_TOOLS } f
 // Claude Agent SDK は Anthropic の商用利用規約で提供される任意の依存（optionalDependencies）。
 // このランタイムを使うときだけ読み込む（型は実行時に消えるので、ここでは型だけを読む）。
 import type { query as SdkQuery, HookCallback, Options, SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
-import type { CompletionRequest, Runtime, Usage } from "../types.ts";
+import type { CompletionRequest, QuotaInfo, Runtime, Usage } from "../types.ts";
 import { RateLimited } from "../types.ts";
 import { schemaFor } from "../json.ts";
 import { costUsd } from "../prices.ts";
@@ -283,6 +283,8 @@ export interface ClaudeScan {
   violations: string[];
   /** レート制限・利用枠切れ（RateLimited に変換する） */
   rateLimit?: { message: string; resetsAt?: string };
+  /** 利用枠の状況（rate_limit_event。種類ごとの最後のもの） */
+  quota: QuotaInfo[];
   /** 致命的なエラー（認証失敗など） */
   error?: string;
   /** result が成功で終わったか */
@@ -300,6 +302,7 @@ export function scanClaudeMessages(messages: SDKMessage[], mcp: boolean, source 
   let rateLimit: ClaudeScan["rateLimit"];
   let error: string | undefined;
   let result: Extract<SDKMessage, { type: "result" }> | undefined;
+  const quota = new Map<string, QuotaInfo>();
   for (const m of messages) {
     if (m.type === "system" && m.subtype === "init") {
       for (const t of m.tools ?? []) if (!isAllowedClaudeTool(t, mcp, source)) violations.push(`組込みツールが有効: ${t}`);
@@ -318,6 +321,12 @@ export function scanClaudeMessages(messages: SDKMessage[], mcp: boolean, source 
       }
     } else if (m.type === "rate_limit_event") {
       const info = m.rate_limit_info;
+      if (info?.status) {
+        const q: QuotaInfo = { kind: info.rateLimitType ?? "unknown", status: info.status, at: new Date().toISOString() };
+        if (typeof info.utilization === "number") q.utilization = info.utilization;
+        if (info.resetsAt) q.resetsAt = new Date(info.resetsAt * 1000).toISOString();
+        quota.set(q.kind, q);
+      }
       if (info?.status === "rejected") {
         const resetsAt = info.resetsAt ? new Date(info.resetsAt * 1000).toISOString() : undefined;
         rateLimit = { message: rateLimit?.message ?? `利用枠に達しました（${info.rateLimitType ?? "不明"}）`, resetsAt };
@@ -343,7 +352,7 @@ export function scanClaudeMessages(messages: SDKMessage[], mcp: boolean, source 
     if (!rateLimit && isUsageLimitText(joined)) rateLimit = { message: joined };
     if (!error && joined && result.subtype !== "error_max_turns") error = `${result.subtype}: ${joined}`.slice(0, 300);
   }
-  return { text, usage, totalCostUsd: result?.total_cost_usd, violations: [...new Set(violations)], rateLimit, error, success };
+  return { text, usage, totalCostUsd: result?.total_cost_usd, violations: [...new Set(violations)], rateLimit, error, success, quota: [...quota.values()] };
 }
 
 export class ClaudeCodeRuntime implements Runtime {
@@ -358,6 +367,8 @@ export class ClaudeCodeRuntime implements Runtime {
 
   /** 直近の調査役の実行でフックが拒否した道具の使用（ログ・テスト用） */
   lastDenied: string[] = [];
+  /** 利用枠の状況（種類ごとの最新）。自律モードの画面と使用量の記録に使う */
+  readonly quota = new Map<string, QuotaInfo>();
 
   async complete(req: CompletionRequest, model: string) {
     const agent = req.agent ? claudeAgentContext(req.agent, this.opts) : undefined;
@@ -385,6 +396,7 @@ export class ClaudeCodeRuntime implements Runtime {
     const mcp = Boolean(this.opts.mcpUrl) || Boolean(agent);
     const s = scanClaudeMessages(messages, mcp, Boolean(agent?.sourceRoot));
     this.lastDenied = agent?.denied ?? [];
+    for (const q of s.quota) this.quota.set(q.kind, q);
     const thrownMsg = thrown ? String(thrown.message ?? thrown) : "";
     if (s.rateLimit || (thrown && isUsageLimitText(thrownMsg))) {
       const msg = s.rateLimit?.message ?? thrownMsg;

@@ -50,10 +50,23 @@ export interface CompletionResult<T = unknown> {
   violations?: string[];
 }
 
+/** サブスクリプションの利用枠の状況（提供元が知らせたもの。種類ごとの最新） */
+export interface QuotaInfo {
+  /** five_hour・seven_day など */
+  kind: string;
+  status: "allowed" | "allowed_warning" | "rejected";
+  /** 使用率（0〜1）。提供元が知らせたときだけ */
+  utilization?: number;
+  resetsAt?: string;
+  at: string;
+}
+
 /** LLM の実行方式（design §4.1）。単発の生成を共通インタフェースにする。 */
 export interface Runtime {
   readonly id: RuntimeId;
   readonly subscription: boolean;
+  /** 利用枠の状況（分かるランタイムだけ。claude-code は rate_limit_event から） */
+  readonly quota?: ReadonlyMap<string, QuotaInfo>;
   complete(req: CompletionRequest, model: string, provider?: string): Promise<Omit<CompletionResult, "data"> & { data?: unknown }>;
 }
 
