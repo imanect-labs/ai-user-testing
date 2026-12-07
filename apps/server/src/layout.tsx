@@ -1,8 +1,9 @@
 import type { Child } from "hono/jsx";
+import { CATEGORY_JP, type FindingCategory } from "@aut/core";
 
 const CSS = `
-:root{--bg:#f7f7f5;--fg:#1d1d1f;--muted:#6b6b70;--card:#fff;--line:#e3e3e0;--accent:#d9480f;--ok:#2b8a3e;--warn:#e67700;--bad:#c92a2a}
-@media (prefers-color-scheme: dark){:root{--bg:#161617;--fg:#eee;--muted:#a0a0a8;--card:#1f1f21;--line:#333;--accent:#ff8a3d}}
+:root{--bg:#f7f7f5;--fg:#1d1d1f;--muted:#6b6b70;--card:#fff;--line:#e3e3e0;--accent:#d9480f;--ok:#2b8a3e;--warn:#e67700;--bad:#c92a2a;--idea:#6741d9}
+@media (prefers-color-scheme: dark){:root{--bg:#161617;--fg:#eee;--muted:#a0a0a8;--card:#1f1f21;--line:#333;--accent:#ff8a3d;--idea:#b197fc}}
 *{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;background:var(--bg);color:var(--fg);font-size:14px;line-height:1.6}
 header{display:flex;gap:16px;align-items:center;padding:10px 20px;border-bottom:1px solid var(--line);background:var(--card);position:sticky;top:0;z-index:2}
 header a{color:var(--fg);text-decoration:none}header .brand{font-weight:700;margin-right:12px}header nav{display:flex;gap:14px;flex-wrap:wrap}
@@ -11,6 +12,10 @@ main{max-width:1180px;margin:0 auto;padding:20px}h1{font-size:20px;margin:4px 0 
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:12px}
 table{width:100%;border-collapse:collapse;background:var(--card)}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}td.nowrap{white-space:nowrap}th{color:var(--muted);font-weight:600;font-size:12px}
 .muted{color:var(--muted)}.pill{display:inline-block;padding:0 8px;border-radius:99px;border:1px solid var(--line);font-size:12px;white-space:nowrap}
+.cat-idea{color:var(--idea);border-color:var(--idea);background:color-mix(in srgb,var(--idea) 10%,transparent);font-weight:600}
+.card.idea{border-left:4px solid var(--idea)}.filters{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}.filters a{text-decoration:none}
+.filters a[aria-current=page]{background:var(--accent);border-color:var(--accent);color:#fff}
+a:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .sev3,.sev4{color:var(--bad);border-color:var(--bad)}.sev2{color:var(--warn);border-color:var(--warn)}.ok{color:var(--ok)}.bad{color:var(--bad)}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}.kpi{font-size:22px;font-weight:700}
 .step{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}@media (max-width:800px){.step{grid-template-columns:1fr}}
@@ -59,6 +64,13 @@ export function Layout(props: { title: string; path: string; refreshSec?: number
 
 export function Sev(props: { n: number }) {
   return <span class={`pill sev${props.n}`}>重大度 {props.n}</span>;
+}
+
+/** 分類のバッジ。新機能の提案は色を変えて目立たせる */
+export function Cat(props: { c?: FindingCategory | string }) {
+  if (!props.c) return null;
+  const label = CATEGORY_JP[props.c as FindingCategory] ?? props.c;
+  return <span class={`pill${props.c === "feature_request" ? " cat-idea" : ""}`}>{label}</span>;
 }
 
 export function fmt(iso?: string | null): string {

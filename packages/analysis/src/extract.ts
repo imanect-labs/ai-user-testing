@@ -110,6 +110,7 @@ export async function extractFindings(llm: Llm, args: {
         evidence_steps: f.evidence_steps,
         expected: f.expected,
         suggestion: f.suggestion,
+        job_story: f.job_story || undefined,
         severity_votes: [],
         severity: 2,
         confidence: f.confidence,

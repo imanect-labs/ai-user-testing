@@ -82,6 +82,8 @@ export const GithubSink = z.object({
     .object({ base: z.array(z.string()).default([]), by_category: z.record(z.string(), z.array(z.string())).default({}) })
     .default({ base: [], by_category: {} }),
   template: z.string().default("ja-default"),
+  /** 分類ごとの題名の接頭辞。ラベルを付けられない起票先でも、題名で見分けられるようにする（{} で付けない） */
+  title_prefix: z.record(z.string(), z.string()).default({ feature_request: "【要望】" }),
   screenshots: z.object({ placement: z.enum(["gh_attach", "branch", "link_only"]).default("gh_attach"), fallback: z.enum(["link_only"]).default("link_only") }).default({ placement: "gh_attach", fallback: "link_only" }),
   limits: z.object({ per_day: z.number().default(10), queue_max: z.number().default(100), min_interval_ms: z.number().default(1000) }).default({ per_day: 10, queue_max: 100, min_interval_ms: 1000 }),
   comment_on_reproduce: z.boolean().default(true),

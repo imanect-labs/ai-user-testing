@@ -164,6 +164,17 @@ export type Episode = z.infer<typeof Episode>;
 
 export const FindingCategory = z.enum(["bug", "ux", "accessibility", "feature_request", "nfr", "business_flow", "content", "security"]);
 export type FindingCategory = z.infer<typeof FindingCategory>;
+/** 分類の日本語名（Web UI・報告書の表示用） */
+export const CATEGORY_JP: Record<FindingCategory, string> = {
+  bug: "不具合",
+  ux: "使いにくさ",
+  accessibility: "アクセシビリティ",
+  feature_request: "新機能の提案",
+  nfr: "性能・信頼性など",
+  business_flow: "業務の流れ",
+  content: "説明不足",
+  security: "セキュリティ",
+};
 export const UafStage = z.enum(["planning", "translation", "physical", "outcome", "assessment"]);
 export const FailureCause = z.enum(["harness", "llm_capability", "target", "injected", "unknown"]);
 
@@ -182,6 +193,8 @@ export const Finding = z.object({
   evidence_steps: z.array(z.number().int()).min(1),
   expected: z.string().default(""),
   suggestion: z.string().default(""),
+  /** feature_request の求める機能（When…, I want…, so I can…）。古い記録では symptom の末尾に「ジョブストーリー: …」として入っている */
+  job_story: z.string().optional(),
   severity_votes: z.array(z.number().int().min(0).max(4)).default([]),
   severity: z.number().int().min(0).max(4),
   confidence: z.number().min(0).max(1),

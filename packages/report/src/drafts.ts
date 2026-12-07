@@ -154,7 +154,7 @@ export async function buildDrafts(store: Store, llm: Llm | undefined, clusters: 
       fingerprint: fp,
       sink: repo,
       kind: "issue",
-      title: investigation?.issue?.title ?? renderIssueTitle(tpl),
+      title: renderIssueTitle(tpl, { base: investigation?.issue?.title, prefix: sink.title_prefix }),
       body: renderIssueBody(tpl),
       labels: labelsFor(sink, c, dedup.verdict),
       screenshots: tpl.screenshots,

@@ -265,9 +265,23 @@ function replayUrl(input: TemplateInput, ev?: Evidence): string {
   return `${base}/runs/${input.runId}/replay/${ev.finding.episode_id}${step !== undefined ? `?step=${step}` : ""}`;
 }
 
-export function renderIssueTitle(input: Pick<TemplateInput, "cluster" | "verdict">): string {
-  const t = input.cluster.title.trim();
-  return input.verdict.verdict === "recurrence" || input.verdict.verdict === "unverified_recurrence" ? `【再発】${t}` : t;
+/**
+ * Issue の題名。再発なら【再発】、分類ごとの接頭辞（例: 新機能の提案に【要望】）を付ける。
+ * `base` は調査役が書いた題名など、クラスタの題名の代わりに使うもの。
+ */
+export function renderIssueTitle(input: Pick<TemplateInput, "cluster" | "verdict">, opts: { base?: string; prefix?: Record<string, string> } = {}): string {
+  let t = (opts.base ?? input.cluster.title).trim();
+  const cat = opts.prefix?.[input.cluster.category];
+  if (cat && !t.startsWith(cat)) t = `${cat}${t}`;
+  const recur = input.verdict.verdict === "recurrence" || input.verdict.verdict === "unverified_recurrence";
+  return recur && !t.startsWith("【再発】") ? `【再発】${t}` : t;
+}
+
+/** feature_request の求める機能。新しい記録は job_story、古い記録は symptom の末尾の「ジョブストーリー: …」から取る */
+export function jobStoryOf(f: Pick<Finding, "symptom" | "job_story">): { story: string; situation: string } {
+  const m = /\nジョブストーリー: ([\s\S]*)$/.exec(f.symptom);
+  const situation = m ? f.symptom.slice(0, m.index) : f.symptom;
+  return { story: (f.job_story ?? m?.[1] ?? "").trim(), situation: situation.trim() };
 }
 
 function evidences(input: TemplateInput): Evidence[] {
@@ -282,7 +296,13 @@ export function renderIssueBody(input: TemplateInput): string {
   const rep = evs[0]?.finding;
   const c = input.cluster;
   const v = input.verdict;
-  const out: string[] = [AI_NOTICE, "", "## 現象", clip(rep?.symptom || c.normalized, 400), ""];
+  const out: string[] = [AI_NOTICE, ""];
+  if (c.category === "feature_request") {
+    // 新機能の提案: 何が無くて困ったのかを先頭に置く（求める機能 → 困った場面の順）
+    const js = rep ? jobStoryOf(rep) : { story: "", situation: c.normalized };
+    out.push("## 求められている機能", js.story ? clip(js.story, 400) : "（記載なし）", "");
+    out.push("## 困った場面（回避策・あきらめた理由）", clip(js.situation || c.normalized, 400), "");
+  } else out.push("## 現象", clip(rep?.symptom || c.normalized, 400), "");
   if (input.investigation) out.push(...renderInvestigation(input.investigation));
   out.push("## 再現（行動ログから自動生成）", ...(evs[0] ? renderRepro(input, evs[0]) : ["- 行動ログなし"]), "");
   out.push("## 実際の結果", ...renderActual(evs.slice(0, 3), rep?.symptom ?? c.normalized), "");

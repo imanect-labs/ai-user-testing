@@ -1,7 +1,7 @@
 import type { Hono } from "hono";
 import type { Store } from "@aut/store";
 import { investigationKey, VERDICT_JP, type StoredInvestigation } from "@aut/core";
-import { Layout, Sev, fmt } from "./layout.tsx";
+import { Cat, Layout, Sev, fmt } from "./layout.tsx";
 
 /** 実行・リプレイ・会社ビュー・費用（FR-10）。 */
 export function registerPages(app: Hono, store: Store): void {
@@ -12,6 +12,8 @@ export function registerPages(app: Hono, store: Store): void {
     month.setUTCHours(0, 0, 0, 0);
     const spend = store.spend(month.toISOString());
     const pending = store.drafts({ status: "pending" });
+    const catOf = new Map(store.clusters().map((c) => [c.id, c.category] as const));
+    const ideas = pending.filter((d) => catOf.get(d.cluster_id) === "feature_request").length;
     const published = store.drafts({ status: "published" });
     const rejected = store.drafts({ status: "rejected" });
     const decided = published.length + rejected.length;
@@ -20,7 +22,7 @@ export function registerPages(app: Hono, store: Store): void {
         <h1>ダッシュボード</h1>
         <div class="grid">
           <div class="card"><div class="muted">今月の実費</div><div class="kpi">${spend.usd.toFixed(2)}</div><div class="muted">換算 ${spend.shadow_usd.toFixed(2)}（サブスク分を API 価格で）</div></div>
-          <div class="card"><div class="muted">承認待ちの起票案</div><div class="kpi"><a href="/approvals">{pending.length}</a></div></div>
+          <div class="card"><div class="muted">承認待ちの起票案</div><div class="kpi"><a href="/approvals">{pending.length}</a></div><div class="muted"><a href="/approvals?cat=other">不具合など {pending.length - ideas}</a>／<a href="/approvals?cat=idea">新機能の提案 {ideas}</a></div></div>
           <div class="card"><div class="muted">承認率（精度の目安）</div><div class="kpi">{decided ? Math.round((published.length / decided) * 100) : 0}%</div><div class="muted">起票 {published.length}／却下 {rejected.length}</div></div>
           <div class="card"><div class="muted">入出力トークン（今月）</div><div class="kpi">{Math.round((spend.input + spend.output) / 1000)}k</div></div>
         </div>
@@ -66,7 +68,7 @@ export function registerPages(app: Hono, store: Store): void {
             {clusters.map((cl) => (
               <tr class={invClass(store.getKv<StoredInvestigation>(investigationKey(id, cl.id)))}>
                 <td>{cl.title}<div class="muted">{cl.route} {cl.element ?? ""}</div></td>
-                <td>{cl.category}</td>
+                <td><Cat c={cl.category} /></td>
                 <td><Sev n={cl.severity} /></td>
                 <td>{Math.round(cl.exposure_rate * 100)}%</td>
                 <td>{cl.archetypes.join("、")}</td>
