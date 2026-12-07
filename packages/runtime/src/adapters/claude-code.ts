@@ -1,9 +1,11 @@
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
+import { maskSecrets } from "@aut/core";
+import { checkSourceAccess, dropSecretFileLines, realRoot, SOURCE_READ_TOOLS } from "./source-guard.ts";
 // Claude Agent SDK は Anthropic の商用利用規約で提供される任意の依存（optionalDependencies）。
 // このランタイムを使うときだけ読み込む（型は実行時に消えるので、ここでは型だけを読む）。
-import type { query as SdkQuery, Options, SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { query as SdkQuery, HookCallback, Options, SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { CompletionRequest, Runtime, Usage } from "../types.ts";
 import { RateLimited } from "../types.ts";
 import { schemaFor } from "../json.ts";
@@ -14,6 +16,12 @@ import { costUsd } from "../prices.ts";
  * ツールを持たない 1 ターンの生成を行う。利用者の設定・CLAUDE.md・MCP・スキルからは隔離する
  * （`settingSources: []`・`strictMcpConfig: true`・`tools: []`・`permissionMode: 'dontAsk'`）。
  * 委任方式（§4.1.1 方式 B）では `mcpUrl` の本ツール MCP（Streamable HTTP）だけを許可する。
+ *
+ * 調査役（`req.agent`。design §6.5）では、許す道具を 2 種類に限る:
+ *   (a) 本ツールの MCP（`req.agent.mcpUrl`）の道具（ブラウザ操作・アカウント切替など）
+ *   (b) 製品のソースの読み取り（Read・Grep・Glob）。`req.agent.workdir` の配下だけ
+ * Bash・Write・Edit・WebFetch・WebSearch・Task などほかの組込みツールは外す。道具を使う直前の PreToolUse フックで、
+ * workdir の外（シンボリックリンクで外に出るものを含む）・~/.aut・.env や鍵ファイルを拒否し、読んだ結果は秘密の形の文字列を伏せる。
  */
 export interface ClaudeCodeRuntimeOptions {
   auth: "subscription" | "api_key";
@@ -23,8 +31,10 @@ export interface ClaudeCodeRuntimeOptions {
   baseUrl?: string;
   /** 委任方式で使う MCP サーバ（Streamable HTTP）の URL */
   mcpUrl?: string;
-  /** 既定: MCP なし 2（StructuredOutput の再要求 1 回分）、MCP あり 12 */
+  /** 既定: MCP なし 2（StructuredOutput の再要求 1 回分）、MCP あり 12、調査役 60 */
   maxTurns?: number;
+  /** 秘密の置き場所として、調査役に読ませない場所（既定 ~/.aut。テストで差し替える） */
+  protectedDirs?: string[];
   maxBudgetUsd?: number;
   effort?: "low" | "medium" | "high" | "xhigh" | "max";
   pathToClaudeCodeExecutable?: string;
@@ -91,11 +101,59 @@ export const CLAUDE_DISALLOWED_TOOLS: readonly string[] = [
   ]),
 ];
 
-/** モデルに見えてよい・呼んでよいツールか。 */
-export function isAllowedClaudeTool(name: string, mcp: boolean): boolean {
+/** モデルに見えてよい・呼んでよいツールか。調査役（source=true）では製品のソースを読む Read・Grep・Glob も許す。 */
+export function isAllowedClaudeTool(name: string, mcp: boolean, source = false): boolean {
   if (name === STRUCTURED_OUTPUT_TOOL) return true;
+  if (source && (SOURCE_READ_TOOLS as readonly string[]).includes(name)) return true;
   return mcp && name.startsWith(`mcp__${CLAUDE_MCP_SERVER}__`);
 }
+
+/** 調査役の実行の文脈（オプションを組み立てるときに使う）。 */
+export interface ClaudeAgentContext {
+  mcpUrl: string;
+  /** 製品のソースの実体のパス（realpath 済み）。無ければソースの読み取りは許さない */
+  sourceRoot?: string;
+  /** 読ませない場所（realpath 済み） */
+  protectedDirs: string[];
+  /** フックが拒否した道具の使用（記録用） */
+  denied: string[];
+}
+
+/** 調査役の道具を使う直前の判定（PreToolUse）。拒否した理由はモデルにも返す。 */
+export function investigatorPreToolUse(ctx: ClaudeAgentContext): HookCallback {
+  return async (input) => {
+    if (input.hook_event_name !== "PreToolUse") return {};
+    const name = input.tool_name;
+    let reason: string | undefined;
+    if (name === STRUCTURED_OUTPUT_TOOL || name.startsWith(`mcp__${CLAUDE_MCP_SERVER}__`)) return {};
+    if ((SOURCE_READ_TOOLS as readonly string[]).includes(name)) {
+      const r = ctx.sourceRoot ? checkSourceAccess(name, input.tool_input, ctx.sourceRoot, ctx.protectedDirs) : { ok: false as const, reason: "製品のソースコードは与えられていない" };
+      if (r.ok) return {};
+      reason = r.reason;
+    } else {
+      reason = `道具 ${name} は調査役には許されていない`;
+    }
+    ctx.denied.push(`${name}: ${reason}`);
+    return { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: reason } };
+  };
+}
+
+/** 文字列の中の秘密の形をしたものを伏せる（tool の出力の形は変えない）。 */
+function redactDeep(v: unknown): unknown {
+  if (typeof v === "string") return maskSecrets(dropSecretFileLines(v));
+  if (Array.isArray(v)) return v.map(redactDeep);
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, redactDeep(x)]));
+  return v;
+}
+
+/** ソースを読んだ結果に秘密の形の文字列があれば伏せる（PostToolUse）。 */
+export const investigatorPostToolUse: HookCallback = async (input) => {
+  if (input.hook_event_name !== "PostToolUse" || !(SOURCE_READ_TOOLS as readonly string[]).includes(input.tool_name)) return {};
+  const before = JSON.stringify(input.tool_response ?? null);
+  const after = redactDeep(input.tool_response);
+  if (JSON.stringify(after) === before) return {};
+  return { hookSpecificOutput: { hookEventName: "PostToolUse", updatedToolOutput: after } };
+};
 
 /** 親プロセス（Claude Code の中で動かした場合など）から漏れると挙動が変わる変数を落とす。 */
 export function claudeEnv(opts: ClaudeCodeRuntimeOptions): Record<string, string> {
@@ -128,8 +186,9 @@ export function claudeModelId(model: string): string {
   return model.replace(/^anthropic\//, "");
 }
 
-/** query() に渡すオプション（隔離の要。単体テストでも検査する）。 */
-export function claudeCodeOptions(req: CompletionRequest, model: string, opts: ClaudeCodeRuntimeOptions, cwd: string, abort?: AbortController): Options {
+/** query() に渡すオプション（隔離の要。単体テストでも検査する）。調査役は agent を渡す（claudeAgentContext で作る）。 */
+export function claudeCodeOptions(req: CompletionRequest, model: string, opts: ClaudeCodeRuntimeOptions, cwd: string, abort?: AbortController, agent?: ClaudeAgentContext): Options {
+  if (agent) return claudeAgentOptions(req, model, opts, agent, abort);
   const mcp = Boolean(opts.mcpUrl);
   const o: Options = {
     model: claudeModelId(model),
@@ -155,6 +214,47 @@ export function claudeCodeOptions(req: CompletionRequest, model: string, opts: C
     // 同梱の CLI なら引数でなく initialize で渡す（引数渡しは非推奨）。別の CLI を指定したときは古い版でも動く argv
     o.mcpServersDelivery = opts.pathToClaudeCodeExecutable ? "argv" : "initialize";
   }
+  if (abort) o.abortController = abort;
+  return o;
+}
+
+/** 調査役の文脈を作る（workdir・守る場所を realpath にする）。 */
+export function claudeAgentContext(agent: NonNullable<CompletionRequest["agent"]>, opts: Pick<ClaudeCodeRuntimeOptions, "protectedDirs"> = {}): ClaudeAgentContext {
+  const protectedDirs = (opts.protectedDirs ?? [join(process.env.HOME ?? "", ".aut")]).map((d) => realRoot(d) ?? d);
+  return { mcpUrl: agent.mcpUrl, sourceRoot: agent.workdir ? realRoot(agent.workdir) : undefined, protectedDirs, denied: [] };
+}
+
+/** 調査役のオプション。組込みツールは Read・Grep・Glob（ソースがあるときだけ）に絞り、本ツールの MCP を足す。 */
+function claudeAgentOptions(req: CompletionRequest, model: string, opts: ClaudeCodeRuntimeOptions, agent: ClaudeAgentContext, abort?: AbortController): Options {
+  const source: string[] = agent.sourceRoot ? [...SOURCE_READ_TOOLS] : [];
+  const disallowed = [...new Set([...sdkBuiltinTools, ...CLAUDE_DISALLOWED_TOOLS])].filter((t) => !source.includes(t));
+  const o: Options = {
+    model: claudeModelId(model),
+    systemPrompt: req.system,
+    // ソースが無いときは空の作業ディレクトリ（CLAUDE.md 等を拾わない）
+    cwd: agent.sourceRoot ?? mkdtempSync(join(tmpdir(), "aut-claude-inv-")),
+    settingSources: [],
+    strictMcpConfig: true,
+    tools: source,
+    disallowedTools: disallowed,
+    allowedTools: [`mcp__${CLAUDE_MCP_SERVER}`, ...source],
+    permissionMode: "dontAsk",
+    maxTurns: opts.maxTurns ?? 60,
+    persistSession: false,
+    env: claudeEnv(opts),
+    mcpServers: { [CLAUDE_MCP_SERVER]: { type: "http", url: agent.mcpUrl, alwaysLoad: true } },
+    mcpServersDelivery: opts.pathToClaudeCodeExecutable ? "argv" : "initialize",
+    hooks: {
+      // フックが失敗したら道具を使わせない（判定できないまま通さない）
+      PreToolUse: [{ hooks: [investigatorPreToolUse(agent)], onFailure: "block" }],
+      PostToolUse: [{ matcher: SOURCE_READ_TOOLS.join("|"), hooks: [investigatorPostToolUse] }],
+    },
+  };
+  if (opts.maxBudgetUsd !== undefined) o.maxBudgetUsd = opts.maxBudgetUsd;
+  const effort = req.effort ?? opts.effort;
+  if (effort) o.effort = effort;
+  if (opts.pathToClaudeCodeExecutable) o.pathToClaudeCodeExecutable = opts.pathToClaudeCodeExecutable;
+  if (req.schema) o.outputFormat = { type: "json_schema", schema: schemaFor(req.schema) };
   if (abort) o.abortController = abort;
   return o;
 }
@@ -194,7 +294,7 @@ function isUsageLimitText(s: string): boolean {
 }
 
 /** query() のメッセージ列から、本文・usage・違反・レート制限を取り出す。 */
-export function scanClaudeMessages(messages: SDKMessage[], mcp: boolean): ClaudeScan {
+export function scanClaudeMessages(messages: SDKMessage[], mcp: boolean, source = false): ClaudeScan {
   const violations: string[] = [];
   const texts: string[] = [];
   let rateLimit: ClaudeScan["rateLimit"];
@@ -202,10 +302,10 @@ export function scanClaudeMessages(messages: SDKMessage[], mcp: boolean): Claude
   let result: Extract<SDKMessage, { type: "result" }> | undefined;
   for (const m of messages) {
     if (m.type === "system" && m.subtype === "init") {
-      for (const t of m.tools ?? []) if (!isAllowedClaudeTool(t, mcp)) violations.push(`組込みツールが有効: ${t}`);
+      for (const t of m.tools ?? []) if (!isAllowedClaudeTool(t, mcp, source)) violations.push(`組込みツールが有効: ${t}`);
     } else if (m.type === "assistant") {
       for (const b of (m.message?.content ?? []) as any[]) {
-        if (b?.type === "tool_use" && !isAllowedClaudeTool(String(b.name), mcp)) violations.push(`tool_use: ${b.name} ${JSON.stringify(b.input ?? {}).slice(0, 200)}`);
+        if (b?.type === "tool_use" && !isAllowedClaudeTool(String(b.name), mcp, source)) violations.push(`tool_use: ${b.name} ${JSON.stringify(b.input ?? {}).slice(0, 200)}`);
         if (b?.type === "text" && m.parent_tool_use_id === null && !m.error) texts.push(String(b.text ?? ""));
       }
       if (m.error === "rate_limit") {
@@ -237,7 +337,7 @@ export function scanClaudeMessages(messages: SDKMessage[], mcp: boolean): Claude
     success = true;
     text = result.structured_output !== undefined ? JSON.stringify(result.structured_output) : (result.result ?? text);
   } else if (result) {
-    for (const d of result.permission_denials ?? []) if (!isAllowedClaudeTool(d.tool_name, mcp)) violations.push(`permission_denied: ${d.tool_name}`);
+    for (const d of result.permission_denials ?? []) if (!isAllowedClaudeTool(d.tool_name, mcp, source)) violations.push(`permission_denied: ${d.tool_name}`);
     const errs = "errors" in result ? result.errors : [String((result as any).result ?? "")];
     const joined = (errs ?? []).join("; ");
     if (!rateLimit && isUsageLimitText(joined)) rateLimit = { message: joined };
@@ -256,14 +356,17 @@ export class ClaudeCodeRuntime implements Runtime {
     this.workdir = mkdtempSync(join(tmpdir(), "aut-claude-wd-")); // 空の作業ディレクトリ（CLAUDE.md 等を拾わない）
   }
 
+  /** 直近の調査役の実行でフックが拒否した道具の使用（ログ・テスト用） */
+  lastDenied: string[] = [];
+
   async complete(req: CompletionRequest, model: string) {
-    if (req.agent) throw new Error(`調査役（道具を使うエージェント）は codex ランタイムでだけ動きます（この役割のランタイム: ${this.id}）`);
+    const agent = req.agent ? claudeAgentContext(req.agent, this.opts) : undefined;
     const abort = new AbortController();
     const onAbort = () => abort.abort(req.signal?.reason);
     req.signal?.addEventListener("abort", onAbort, { once: true });
     // 先に SDK を読む（組込みツールの一覧を禁止に入れるため）。テストで query を差し替えたときも一覧は使う
     const sdk = this.opts.queryFn ? await loadClaudeSdk().catch(() => undefined) : await loadClaudeSdk();
-    const options = claudeCodeOptions(req, model, this.opts, this.workdir, abort);
+    const options = claudeCodeOptions(req, model, this.opts, this.workdir, abort, agent);
     let stderr = "";
     options.stderr = (d: string) => {
       stderr = (stderr + d).slice(-2000);
@@ -279,8 +382,9 @@ export class ClaudeCodeRuntime implements Runtime {
     } finally {
       req.signal?.removeEventListener("abort", onAbort);
     }
-    const mcp = Boolean(this.opts.mcpUrl);
-    const s = scanClaudeMessages(messages, mcp);
+    const mcp = Boolean(this.opts.mcpUrl) || Boolean(agent);
+    const s = scanClaudeMessages(messages, mcp, Boolean(agent?.sourceRoot));
+    this.lastDenied = agent?.denied ?? [];
     const thrownMsg = thrown ? String(thrown.message ?? thrown) : "";
     if (s.rateLimit || (thrown && isUsageLimitText(thrownMsg))) {
       const msg = s.rateLimit?.message ?? thrownMsg;

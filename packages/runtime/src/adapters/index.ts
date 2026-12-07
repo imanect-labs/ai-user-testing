@@ -6,6 +6,7 @@ import { OpencodeRuntime } from "./opencode.ts";
 export * from "./claude-code.ts";
 export * from "./opencode.ts";
 export * from "./mock-anthropic.ts";
+export * from "./source-guard.ts";
 
 export type AdapterRuntimeId = "claude-code" | "opencode";
 

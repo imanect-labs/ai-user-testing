@@ -51,13 +51,18 @@ export function productDirOf(t: TargetDef & { __dir?: string }): string | undefi
   return undefined;
 }
 
-const SYSTEM = (t: TargetDef, productDir: string | undefined) =>
+/** ソースの読み方の説明（ランタイムで道具が違う: codex は読み取り専用のシェル、claude-code は Read・Grep・Glob）。 */
+function sourceHowTo(runtime: string, productDir: string): string {
+  if (runtime === "claude-code")
+    return `製品のソースコード（読み取り専用）は ${productDir} にある。Grep・Glob で探し、Read で読み、原因の箇所（ファイル:行）を特定する。この場所の外・.env や鍵のファイルは読めない。`;
+  return "作業ディレクトリは対象の製品のソースコード（読み取り専用）。rg・sed・ls などのコマンドで読み、原因の箇所（ファイル:行）を特定する。";
+}
+
+const SYSTEM = (t: TargetDef, productDir: string | undefined, runtime: string) =>
   [
     "あなたは QA の調査担当です。AI の利用者（ペルソナ）がテスト対象の Web アプリを使って報告した「課題」が、本当に対象の問題かを確かめます。",
     "道具: 対象のアプリを操作するブラウザ（accounts / login_as / goto / snapshot / dom_query / screenshot / click / type / select / press / wait）。",
-    productDir
-      ? "作業ディレクトリは対象の製品のソースコード（読み取り専用）。rg・sed・ls などのコマンドで読み、原因の箇所（ファイル:行）を特定する。"
-      : "製品のソースコードは無い。画面と DOM だけで判断する。",
+    productDir ? sourceHowTo(runtime, productDir) : "製品のソースコードは無い。画面と DOM だけで判断する。",
     "",
     "進め方:",
     "1. 記録（下の根拠）を読み、課題の主張を一文にする。",
@@ -148,7 +153,7 @@ export async function investigateRun(deps: InvestigateDeps, runId: string, opts:
       try {
         const r = await llm.complete({
           role: "investigator",
-          system: SYSTEM(targetDef, productDir),
+          system: SYSTEM(targetDef, productDir, llm.roleConfig("investigator").runtime),
           prompt: promptFor(store, runId, c, ib),
           schema: Investigation,
           schemaName: "investigation",
