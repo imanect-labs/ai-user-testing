@@ -146,7 +146,8 @@ export function claudeCodeOptions(req: CompletionRequest, model: string, opts: C
     env: claudeEnv(opts),
   };
   if (opts.maxBudgetUsd !== undefined) o.maxBudgetUsd = opts.maxBudgetUsd;
-  if (opts.effort) o.effort = opts.effort;
+  const effort = req.effort ?? opts.effort;
+  if (effort) o.effort = effort;
   if (opts.pathToClaudeCodeExecutable) o.pathToClaudeCodeExecutable = opts.pathToClaudeCodeExecutable;
   if (req.schema) o.outputFormat = { type: "json_schema", schema: schemaFor(req.schema) };
   if (opts.mcpUrl) {

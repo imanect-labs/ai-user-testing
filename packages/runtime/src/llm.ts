@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { type AutConfig, type RoleConfig, type Role, nowIso, maskSecrets } from "@aut/core";
 import type { Store } from "@aut/store";
-import type { CompletionRequest, CompletionResult, Runtime } from "./types.ts";
+import type { CompletionRequest, CompletionResult, Effort, Runtime } from "./types.ts";
 import { BudgetExceeded, RuntimeViolation } from "./types.ts";
 import { NativeRuntime } from "./native.ts";
 import { CodexRuntime } from "./codex.ts";
@@ -10,6 +10,9 @@ import { parseStructured, StructuredOutputError } from "./json.ts";
 import { costUsd, estimateTokens } from "./prices.ts";
 
 const DEFAULT_ROLE: RoleConfig = { runtime: "codex", model: "gpt-6-luna" };
+
+/** 役割ごとの effort の既定（設定の roles.<役割>.effort で上書きする）。書いていない役割はモデルの既定に任せる */
+export const DEFAULT_EFFORT: Partial<Record<Role, Effort>> = { actor: "low", analyst: "medium", verifier: "medium", investigator: "medium" };
 
 /**
  * 役割ごとにランタイム・モデルを選び、予算を確認してから呼び、台帳に記録する（design §4）。
@@ -29,6 +32,11 @@ export class Llm {
 
   onCall(fn: (e: { role: Role; result: CompletionResult }) => void): void {
     this.listeners.push(fn);
+  }
+
+  /** 役割に使う effort（設定 → 役割ごとの既定）。 */
+  effortFor(role: Role, rc: RoleConfig): Effort | undefined {
+    return rc.effort ?? DEFAULT_EFFORT[role];
   }
 
   roleConfig(role: Role): RoleConfig {
@@ -91,7 +99,7 @@ export class Llm {
     let last: Error | undefined;
     for (let attempt = 0; attempt < 2; attempt++) {
       const prompt = attempt === 0 ? req.prompt : `${req.prompt}\n\n（前回の出力は形式が不正でした: ${last?.message}。指定の JSON 形式だけを出力してください）`;
-      const raw = await rt.complete({ ...req, prompt, temperature: req.temperature ?? rc.temperature }, model, rc.provider);
+      const raw = await rt.complete({ ...req, prompt, temperature: req.temperature ?? rc.temperature, effort: req.effort ?? this.effortFor(req.role, rc) }, model, rc.provider);
       this.record(req, rc, raw);
       if (raw.violations?.length) throw new RuntimeViolation(`ランタイムが禁止されたツールを使いました: ${raw.violations.join("; ")}`, raw.violations);
       if (!req.schema) {

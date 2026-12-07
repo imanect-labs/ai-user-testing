@@ -17,6 +17,8 @@ export const RoleConfig = z.object({
   batch: z.boolean().optional(),
   when: z.string().optional(),
   temperature: z.number().optional(),
+  /** 考える深さ（claude-code・codex に渡す）。省略時は役割ごとの既定（actor=low、analyst・verifier・investigator=medium、ほかはモデルの既定） */
+  effort: z.enum(["low", "medium", "high", "xhigh", "max"]).optional(),
 });
 export type RoleConfig = z.infer<typeof RoleConfig>;
 

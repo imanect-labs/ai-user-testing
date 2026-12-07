@@ -189,6 +189,10 @@ describe("claude-code のオプション（隔離の設定）", () => {
     expect(d.allowedTools).toEqual(["mcp__aut"]);
     expect(d.env?.ANTHROPIC_API_KEY).toBe("k");
     expect(d.outputFormat).toBeUndefined();
+    expect(d.effort).toBeUndefined();
+    // 役割ごとの effort は要求に載って渡る（アダプタの既定より優先）
+    const e = claudeCodeOptions({ role: "actor", system: "sys", prompt: "p", effort: "low" }, "claude-haiku-5-5", { auth: "subscription", effort: "high" }, "/tmp/x");
+    expect(e.effort).toBe("low");
   });
 
   it("createAdapterRuntime は設定からランタイムを作る", () => {

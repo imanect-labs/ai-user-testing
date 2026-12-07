@@ -140,7 +140,8 @@ export class CodexRuntime implements Runtime {
       approvalPolicy: "never",
       webSearchMode: "disabled",
       networkAccessEnabled: false,
-      modelReasoningEffort: agent ? "medium" : "low",
+      // Codex の段階は minimal〜xhigh（max は無いので xhigh に寄せる）
+      modelReasoningEffort: req.effort ? (req.effort === "max" ? "xhigh" : req.effort) : agent ? "medium" : "low",
     });
     const input: UserInput[] = [{ type: "text", text: `${req.system}\n\n---\n\n${req.prompt}` }];
     for (const img of req.images ?? []) input.push({ type: "local_image", path: img.path });
