@@ -71,6 +71,7 @@ export async function runScenario(deps: ScenarioDeps, def: ScenarioDef, opts: { 
   });
   const episodes: Episode[] = [];
   let status: "ok" | "paused" | "failed" = "ok";
+  let reason: string | undefined;
   let accounts: Account[] = [];
   try {
     accounts = await prepareAccounts(target, def, personas, companyCtx);
@@ -104,6 +105,12 @@ export async function runScenario(deps: ScenarioDeps, def: ScenarioDef, opts: { 
         if (r.episode.end === "budget") {
           stop = true;
           status = "paused";
+          reason = `budget: ${r.episode.end_reason ?? ""}`;
+        } else if (r.episode.end === "error" && llm.rateLimitBlocked) {
+          // 利用枠の回復を待ちきれなかった。残りのエピソードも同じく失敗するので止める（自律モードは回復時刻に再開する）
+          stop = true;
+          status = "paused";
+          reason = `rate_limit: ${llm.rateLimitBlocked.resetsAt ?? ""} ${llm.rateLimitBlocked.message}`.slice(0, 300);
         }
         return r.episode;
       } catch (e) {
@@ -145,7 +152,7 @@ export async function runScenario(deps: ScenarioDeps, def: ScenarioDef, opts: { 
       await target.teardown(companyCtx).catch((e) => log(`後片付けに失敗: ${(e as Error).message}`));
     }
   }
-  store.append(runId, { type: "run.finished", at: nowIso(), run_id: runId, status });
+  store.append(runId, { type: "run.finished", at: nowIso(), run_id: runId, status, reason });
   return { runId, episodes, status };
 }
 

@@ -56,6 +56,17 @@ export const LlmConfig = z.object({
     })
     .prefault({}),
   roles: z.record(z.string(), RoleConfig).default({}),
+  /** 提供元の利用枠・レート制限に当たったときの扱い。回復時刻が分かればそこまで待ち、分からなければ間隔を倍にしながら再試行する */
+  rate_limit: z
+    .object({
+      wait: z.boolean().default(true),
+      /** これより長く待つ必要があるときは待たずに失敗させる（自律モードではジョブを止め、回復時刻に再開する） */
+      max_wait_minutes: z.number().min(0).default(360),
+      /** 回復時刻が分からないときの最初の待ち時間（秒）。再試行ごとに倍にする */
+      backoff_sec: z.number().min(1).default(30),
+      max_retries: z.number().int().min(0).default(6),
+    })
+    .prefault({}),
   profiles: z.record(z.string(), z.object({ all: RoleConfig.optional(), roles: z.record(z.string(), RoleConfig).optional() })).default({}),
 });
 export type LlmConfig = z.infer<typeof LlmConfig>;

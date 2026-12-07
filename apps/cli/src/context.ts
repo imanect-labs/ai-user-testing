@@ -19,6 +19,11 @@ export function openContext(configPath: string | undefined, profile?: string): C
   if (profile) loaded.config.profile = profile;
   const store = new Store(process.env.AUT_STORAGE ?? loaded.config.storage.dir);
   const llm = new Llm(loaded.config, store);
+  llm.onRateLimit((e) => {
+    if (e.phase === "waiting") console.log(`利用枠・レート制限（${e.runtime}・${e.role}）: ${Math.round((e.waitMs ?? 0) / 1000)} 秒待ってから再開します${e.resetsAt ? `（回復予定 ${e.resetsAt}）` : ""}`);
+    else if (e.phase === "resumed") console.log(`利用枠の待ちから再開しました（${e.runtime}・${e.role}）`);
+    else console.log(`利用枠の回復を待ちきれないため止めます（${e.runtime}・${e.role}）${e.resetsAt ? `。回復予定 ${e.resetsAt}` : ""}`);
+  });
   return { loaded, store, llm };
 }
 
