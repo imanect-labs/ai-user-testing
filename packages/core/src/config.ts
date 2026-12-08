@@ -116,12 +116,60 @@ export const ReportConfig = z.object({
 });
 export type ReportConfig = z.infer<typeof ReportConfig>;
 
+/**
+ * 自律モードのジョブ（design §8）。scenario: 単発実行（分析・調査・起票案まで）/ analyze: 分析のやり直し /
+ * investigate: 調査役 / reverify: closed になった課題の再検証。会社シミュレーションを進めるジョブは後で足す。
+ */
+export const JobSpec = z.union([
+  z.object({ scenario: z.string() }),
+  z.object({ analyze: z.string() }),
+  z.object({ investigate: z.string(), limit: z.number().int().min(1).optional() }),
+  /** issues: 再検証する課題（owner/repo#番号）。省略時は本ツールが起票して closed（completed）になった課題 */
+  z.object({ reverify: z.string(), issues: z.array(z.string()).optional() }),
+]);
+export type JobSpec = z.infer<typeof JobSpec>;
+
 export const ScheduleConfig = z.object({
   id: z.string(),
   cron: z.string(),
   tz: z.string().default("Asia/Tokyo"),
-  job: z.record(z.string(), z.unknown()),
+  job: JobSpec,
 });
+export type ScheduleConfig = z.infer<typeof ScheduleConfig>;
+
+/**
+ * 自律モードのきっかけ（design §8・§11）。
+ * deploy: ターゲット定義の version を poll_interval_sec ごとに取り、前回と変わったら action を投入する
+ *   （regression: scenarios を流す / reverify_closed: closed になった課題を再検証する）。
+ * target_event（対象システムのイベント）は設定だけ受け付け、まだ動かさない。
+ */
+export const TriggerConfig = z.discriminatedUnion("on", [
+  z.object({
+    on: z.literal("deploy"),
+    target: z.string(),
+    action: z.array(z.enum(["regression", "reverify_closed"])).default(["regression", "reverify_closed"]),
+    /** 回帰シナリオ（設定ファイルからの相対パス） */
+    scenarios: z.array(z.string()).default([]),
+    poll_interval_sec: z.number().int().min(10).default(300),
+  }),
+  z.object({ on: z.literal("target_event"), target: z.string(), events: z.array(z.string()).default([]), action: z.string().optional() }),
+]);
+export type TriggerConfig = z.infer<typeof TriggerConfig>;
+
+/** 常駐プロセス（aut daemon）の設定 */
+export const DaemonConfig = z.object({
+  /** 同時に走らせるジョブの数 */
+  max_concurrent_jobs: z.number().int().min(1).default(1),
+  /** これだけ続けて失敗したら一時停止する */
+  max_consecutive_errors: z.number().int().min(1).default(3),
+  /** スケジュール・版の確認の間隔（秒） */
+  tick_sec: z.number().min(1).default(30),
+  /** 対象の健康チェック（ジョブを始める前に base_url を GET）。失敗したら止め、retry_sec 後に確かめ直す */
+  health_check: z.object({ enabled: z.boolean().default(true), retry_sec: z.number().min(10).default(600) }).prefault({}),
+  /** 承認待ちの起票案を作るか（GitHub には書き込まない。起票は Web UI での承認後だけ） */
+  build_drafts: z.boolean().default(true),
+});
+export type DaemonConfig = z.infer<typeof DaemonConfig>;
 
 /** 調査役（課題を実際に確かめる工程）。製品のソースコードはターゲット定義の knowledge.product[].path から読む */
 export const InvestigationConfig = z.object({
@@ -144,5 +192,7 @@ export const AutConfig = z.object({
   report: ReportConfig.prefault({}),
   investigation: InvestigationConfig.prefault({}),
   schedules: z.array(ScheduleConfig).default([]),
+  triggers: z.array(TriggerConfig).default([]),
+  daemon: DaemonConfig.prefault({}),
 });
 export type AutConfig = z.infer<typeof AutConfig>;

@@ -12,6 +12,9 @@ import {
   expandHome,
   nowIso,
 } from "@aut/core";
+import { JobQueue } from "./jobs.ts";
+
+export * from "./jobs.ts";
 
 /**
  * 永続化（design §2）。正本は runs/<run-id>/events.jsonl（追記型）。SQLite は検索用の索引と、
@@ -210,6 +213,17 @@ export class Store {
   getKv<T>(key: string): T | undefined {
     const r = this.db.prepare("SELECT v FROM kv WHERE k=?").get(key) as { v: string } | undefined;
     return r ? (JSON.parse(r.v) as T) : undefined;
+  }
+
+  /** 自律モードのジョブキュー（同じ SQLite に置く） */
+  jobs(now?: () => Date): JobQueue {
+    return new JobQueue(this.db, now);
+  }
+
+  /** 接頭辞が一致する KV（新しく書いたものから） */
+  kvByPrefix<T>(prefix: string, limit = 200): { key: string; value: T }[] {
+    const rows = this.db.prepare("SELECT k, v FROM kv WHERE k >= ? AND k < ? ORDER BY rowid DESC LIMIT ?").all(prefix, prefix + "\uffff", limit) as { k: string; v: string }[];
+    return rows.map((r) => ({ key: r.k, value: JSON.parse(r.v) as T }));
   }
 
   writeJson(runId: string, name: string, data: unknown): string {

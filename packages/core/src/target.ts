@@ -127,8 +127,17 @@ export const TargetDef = z.object({
     .object({
       commit: HttpStep.optional(),
       fingerprint: z.object({ url: z.string() }).optional(),
+      /** 動いているコミットがあるリポジトリ（owner/repo）。修正が今の版に入っているかを compare API で確かめるのに使う */
+      repo: z.string().optional(),
     })
     .default({}),
+  /**
+   * 修正の見つけ方（closed になった課題の再検証。design §8・§9.2）。課題のタイムライン（close した PR・コミット）に加えて、
+   * 修正を報告するコメントの書式（正規表現。名前付きグループ repo・number で PR を、sha でコミットを指す）を書ける。
+   */
+  fix_detection: z
+    .object({ comment_patterns: z.array(z.string()).default([]) })
+    .default({ comment_patterns: [] }),
   server_clock: z
     .object({ mode: z.enum(["real", "injectable"]).default("real"), set: HttpStep.optional() })
     .default({ mode: "real" }),
