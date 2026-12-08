@@ -14,5 +14,6 @@ describe("目的・事実の実行ごとの値（{{run.short}}）", () => {
     expect(matchGoal(goals, text)?.id).toBe("b");
     expect(matchGoal(goals, "経費を申請したい")?.id).toBe("a");
     expect(matchGoal(goals, "フォルダ「別の会議 a1b2c3」を作りたい")).toBeUndefined();
+    expect(render("「会議 {{run.short}}-{{persona.id}}」", { run: { short: "a1b2c3" }, persona: { id: "office-novice" } })).toBe("「会議 a1b2c3-office-novice」");
   });
 });
