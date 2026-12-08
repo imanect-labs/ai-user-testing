@@ -276,6 +276,9 @@ describe("Web UI の自律モードの画面", () => {
     const res = await app.request("/autonomous/resume", { method: "POST" });
     expect(res.status).toBe(303);
     expect(d.state().paused).toBeUndefined();
+    // やり直しのジョブには元のきっかけ（版の変化）も出す
+    d.queue.enqueue({ kind: "scenario", spec: { scenario: "r.yaml" }, trigger: "retry", trigger_detail: { target: "app", from: "aaaaaaa1", to: "bbbbbbb2", reason: "YAML を直した" }, idem_key: "deploy:app:b:retry2", attempt: 2 });
+    expect(await (await app.request("/autonomous")).text()).toContain("やり直し: 版の変化（app aaaaaaa → bbbbbbb）（YAML を直した）");
     const enq = await app.request("/autonomous/enqueue", { method: "POST", body: new URLSearchParams({ kind: "reverify", value: "app" }) });
     expect(enq.status).toBe(303);
     expect(d.queue.list().some((j) => (j.spec as { reverify?: string }).reverify === "app")).toBe(true);

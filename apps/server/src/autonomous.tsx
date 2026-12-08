@@ -26,7 +26,10 @@ function jobLabel(j: Job): string {
 function triggerText(j: Job): string {
   const d = j.trigger_detail;
   if (j.trigger === "schedule") return `時刻（${String(d.schedule ?? "")} ${fmt(String(d.scheduled_at ?? ""))}）`;
-  if (j.trigger === "deploy") return `版の変化（${String(d.target ?? "")} ${String(d.from ?? "").slice(0, 7)} → ${String(d.to ?? "").slice(0, 7)}）`;
+  const deploy = d.to ? `版の変化（${String(d.target ?? "")} ${String(d.from ?? "").slice(0, 7)} → ${String(d.to ?? "").slice(0, 7)}）` : "";
+  if (j.trigger === "deploy") return deploy;
+  // やり直しは、元のきっかけ（版の変化・時刻）も添える
+  if (j.trigger === "retry") return `やり直し${deploy ? `: ${deploy}` : d.schedule ? `: 時刻（${String(d.schedule)}）` : ""}${d.reason ? `（${String(d.reason)}）` : ""}`;
   return TRIGGER_JP[j.trigger] ?? j.trigger;
 }
 
