@@ -12,7 +12,10 @@ For B2B products there is also a **company simulation** mode. You declare a virt
 > problems, among them a sharing bug and a data grid that screen readers cannot read. 4 were false positives and 6 need human judgment.
 > The investigator agent then re-checked the same 18 clusters. It agreed with that manual triage on 13 of 18, discarded no real issue,
 > and promoted no false positive, at about $0.01 per issue.
-> Not yet validated: production-like environments, per-persona accounts on real products, and company simulation on a real product.
+> Besides Codex (ChatGPT login), every role, including the investigator, can run on Claude Code with your own Claude subscription.
+> **Autonomous mode** (`aut daemon`) stays resident. It patrols on a schedule or when a new version is deployed, and re-checks whether closed issues stay fixed.
+> Triggers from target-system events and the long-running "living company" simulation are not implemented yet.
+> Not yet validated: production-like environments and company simulation on a real product.
 > Details: [docs/evaluation-shiki.md](docs/evaluation-shiki.md) (Japanese). Expect rough edges and breaking changes.
 
 ## How it works (one paragraph)
@@ -73,6 +76,10 @@ pnpm aut -c examples/aut.config.yaml serve
 | `openai-api` | OpenAI API key (`OPENAI_API_KEY`), built-in loop |
 | `dev-eval` | Anthropic API key (`ANTHROPIC_API_KEY`), Haiku |
 
+To use Claude Code with your own Claude subscription, enable `llm.runtimes.claude-code` in your config and assign models per role, for example Haiku for the personas and Sonnet for analysis and the investigator. See [docs/usage.md](docs/usage.md) (Japanese).
+
+Autonomous mode runs as a resident process together with the Web UI: `pnpm aut -c <config> daemon`. It queues jobs on a cron schedule, when the target's version changes, or by hand, and only puts issue drafts into the approval queue. It pauses on budget limits, repeated errors, failed health checks, or exhausted provider quota.
+
 Measured cost with `openai-api`: about $0.03 for 5 single-scenario episodes, and about $0.14 for the 6-person × 5-day simulation. Budgets (monthly, daily, per run, per allocation) are enforced before every LLM call.
 
 To test your own app, write a target definition (URL, login, how to create tenants and accounts, blocked pages, the work catalog) and a scenario or simulation file. See [docs/usage.md](docs/usage.md) (Japanese) and the commented examples in [`examples/`](examples/).
@@ -103,7 +110,7 @@ To test your own app, write a target definition (URL, login, how to create tenan
 | `packages/report` | Duplicate detection (internal records + GitHub), approval-gated filing, reports |
 | `packages/persona` | Two-stage persona generation and diversity checks |
 | `packages/sim` | Company simulation (virtual clock, GM, employees, observer, engine) |
-| `apps/cli`, `apps/server` | CLI (`aut`) and Web UI |
+| `apps/cli`, `apps/server` | CLI (`aut`), Web UI, and autonomous mode (`aut daemon`: job queue, schedules, deploy detection, re-checking closed issues) |
 | `fixtures/mikan-works` | Demo app with a defect catalog, used for verification |
 
 ## Development

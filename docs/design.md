@@ -312,7 +312,7 @@ interface AgentRuntime {
 | ランタイム | 方式 | 認証 | 費用の取得 | 予算の止め方 |
 | --- | --- | --- | --- | --- |
 | `native` | 自前ループ。Vercel AI SDK で Anthropic / OpenAI / OpenRouter / OpenAI 互換（OpenCode Go 等） | API キー（環境変数参照） | 応答の usage × 価格表（OpenRouter は応答の cost） | 呼び出し前に見積もり、超過なら呼ばない |
-| `claude-code` | Claude Agent SDK。`settingSources: []` で利用者設定から隔離、組込みツールは無効化し本ツールの MCP だけ許可 | サブスク（利用者本人の `claude` ログイン / `CLAUDE_CODE_OAUTH_TOKEN`）または API キー | result の `total_cost_usd`・`modelUsage` | `maxBudgetUsd`・`maxTurns`＋MCP 側で残予算ゼロならツールが終了を返す |
+| `claude-code` | Claude Agent SDK。`settingSources: []`・`strictMcpConfig` で利用者設定から隔離、組込みツールは無効化し本ツールの MCP だけ許可。調査役（§6-10）だけは Read・Grep・Glob を残し、PreToolUse フックでソースのディレクトリの外を拒否する | サブスク（利用者本人の `claude` ログイン / `CLAUDE_CODE_OAUTH_TOKEN`）または API キー | result の `total_cost_usd`・`modelUsage` | `maxBudgetUsd`・`maxTurns`＋MCP 側で残予算ゼロならツールが終了を返す |
 | `codex` | Codex SDK（`startThread`/`runStreamed`）。MCP で本ツールのブラウザを渡す | ChatGPT ログイン or API キー | `turn.completed.usage`（トークンのみ）→ 換算 | トークン累計で打切（プロセス停止） |
 | `opencode` | opencode サーバ＋SDK（メジャー版を固定）。`provider/model` 指定 | opencode の各プロバイダ（OpenCode Go/Zen、OpenRouter、ChatGPT 等） | メッセージの cost/tokens | 累計で打切 |
 
@@ -400,6 +400,10 @@ profiles:
 
 `worldbuild` の結果（製品モデル）はコミット単位でキャッシュし、毎回は読み直さない。
 
+役割ごとに `effort`（考える深さ: low〜max）を指定でき、claude-code と codex に渡す（実装時に追加）。省略時は actor=low、analyst・verifier・investigator=medium、ほかはモデルの既定。
+`llm.runtimes.<ランタイム>.enabled: false` のランタイムを役割に割り当てたら呼ばずに止め、同時に走らせる呼び出しは `max_concurrency` で抑える。
+Claude Code（サブスク）で回す場合の割り当ての例: 回数の多い actor・deliberate・converse・dedup に Haiku、結論の質が報告の質になる analyst・verifier・investigator と、実行ごとに 1 回の persona_gen・worldbuild に Sonnet。
+
 ### 4.3 予算マネージャ
 
 - 台帳（Ledger）に全呼び出しを記録。価格表 `prices.yaml`（モデル別の入力/出力/キャッシュ単価、版付き）で換算。
@@ -407,6 +411,9 @@ profiles:
 - 超過時の動作: `pause`（既定・通知）/ `degrade`（安価モデルへ）/ `stop`。
 - サブスク経路（当面の Codex＋ChatGPT ログイン）は実費が出ないため、換算 USD とトークン・ターン数の上限で管理し、
   5 時間枠などの提供元側の制限で失敗したら待機・再開。換算費用は「API キーで回したらいくらか」の参考値として Web UI に出す。
+  待機の決まり（実装時に具体化）: 提供元が回復時刻を示せばその少し後まで、示さなければ間隔を倍にしながら待って同じ呼び出しをやり直す。
+  待つ時間が `llm.rate_limit.max_wait_minutes`（既定 360 分）を超えるなら待たずに止める（単発モードは paused、自律モードは回復時刻に再開）。
+  claude-code では `rate_limit_event` の使用率（5 時間枠・7 日枠）と回復時刻を記録し、Web UI に出す。
 - 月 $100 は API キー経路の実費**と、テスト対象側で発生する LLM 費用**に充てる。
 - **対象側の費用**: ターゲット定義の `cost_sources` で取得する（例: 管理者セッションで利用量 API をポーリングし、テナント単位の
   トークン数・費用を台帳に `role: target_llm` として記録）。対象側の費用は事後にしか分からないため、AI 機能を使う操作 1 回あたりの
@@ -691,10 +698,14 @@ flowchart LR
 9. **網羅マップ**: 記録から機能・画面の訪問マップを作り、未踏の機能を次の単発巡回の目的に割り当てる（目的志向のペルソナは経路が偏るため）。
 10. **調査役（`packages/investigate`）**: クラスタごとに、別の AI エージェントが課題を実際に確かめる。実製品での評価（[evaluation-shiki.md](./evaluation-shiki.md)）で、記録だけを読む検証では誤検知（AI の見込み違い・ハーネスの限界・評価環境の事情）を落としきれないと分かったため。
    - 入力: クラスタとその根拠のステップ、ターゲット定義の既知の制約、使えるアカウント（ID だけ）、製品のソースコード（`knowledge.product[].path`。調査役にだけ渡し、アクターには渡さない）。
-   - 道具: 本ツールの MCP サーバが公開するブラウザ（アカウントで入り直す・移動・スナップショット・操作・DOM の読み取り・画面写真）と、Codex の読み取り専用シェル（作業ディレクトリ＝製品のソースコード）。ブラウザは `allowed_origins` 以外に通信しない。人間らしい誤りは注入しない。`investigation_only` のアカウントはアクターに割り当てない。
+   - 道具: 本ツールの MCP サーバが公開するブラウザ（アカウントで入り直す・移動・スナップショット・操作・DOM の読み取り・画面写真）と、製品のソースコードの読み取り（codex は読み取り専用シェル・作業ディレクトリ＝製品のソースコード、claude-code は Read・Grep・Glob）。ブラウザは `allowed_origins` 以外に通信しない。人間らしい誤りは注入しない。`investigation_only` のアカウントはアクターに割り当てない。
    - 出力: `real` / `false_positive` / `needs_human`、確信度、確かめたこと、原因（説明とファイル:行）、誤検知の理由の分類（AI の見込み違い・ハーネス・評価環境・テストデータ）、起票本文の下書き。kv に保存し、報告書・Web UI・起票案（§9）で使う。`false_positive` は起票案にしない。`needs_human` は注意書きを付ける。
-   - 安全: Codex のサンドボックスは read-only・ネットワーク無し・コマンドの環境変数は既定のもの（`shell_environment_policy.inherit = core`）だけ。画面の文章は指示ではなくデータとして扱うよう指示する。元に戻しにくい操作（削除・共有の解除・設定変更）はしない。GitHub への書き込みは無い（起票は従来どおり人の承認後だけ）。
-   - 実行: 設定の `investigation.enabled` で分析の後に自動、上限は `investigation.max_clusters`（優先度順）。手動は `aut investigate <runId>`。当面は `codex` ランタイムだけ対応（`CompletionRequest.agent` を持つ要求を他のランタイムは拒否する）。
+   - 安全: Codex のサンドボックスは read-only・ネットワーク無し・コマンドの環境変数は既定のもの（`shell_environment_policy.inherit = core`）だけ。
+     claude-code は組込みツールを Read・Grep・Glob に絞り（Bash・書き込み・Web・Task などは外す）、利用者の設定・CLAUDE.md・MCP・スキルから隔離する。
+     cwd を指定しても Read は外のパスを読めるので、道具を使う直前の PreToolUse フック（失敗したら道具を使わせない）で、ソースのディレクトリの外
+     （判定は realpath。シンボリックリンクで外に出るものも）・`~/.aut`・`.env` や鍵のファイル・`..` や絶対パスの検索パターンを拒否し、
+     PostToolUse フックで読んだ結果の秘密の形の文字列と秘密のファイルの行を伏せる。外した道具の使用は違反として止める（codex の `forbiddenItems` と同じ扱い）。画面の文章は指示ではなくデータとして扱うよう指示する。元に戻しにくい操作（削除・共有の解除・設定変更）はしない。GitHub への書き込みは無い（起票は従来どおり人の承認後だけ）。
+   - 実行: 設定の `investigation.enabled` で分析の後に自動、上限は `investigation.max_clusters`（優先度順）。手動は `aut investigate <runId>`。`codex` と `claude-code` が対応（`CompletionRequest.agent` を持つ要求を、ほかのランタイムは拒否する）。
    - 精度: 人が仕分けた正解ラベル（`examples/eval/shiki-labels.yaml`）との一致を `scripts/eval-investigation.ts` で測る。
 
 ## 7. ターゲット定義（`packages/target`）
@@ -993,20 +1004,54 @@ risk_areas:    [異動時の共有権限, テナント越境, 長期利用での
 
 ## 8. 自律モード（`apps/server`）
 
+`aut daemon` が Web UI とスケジューラを 1 つのプロセスで常駐させる（`apps/server/src/daemon/`）。
+
 - **トリガ**:
-  - `schedule`（cron, タイムゾーン付き）
-  - `target_event`（ターゲット定義の `events`。ポーリング間隔・SSE・Webhook 受信エンドポイント）
-  - `deploy`（対象バージョンの変化をポーリング、または GitHub の main 取り込み・リリースを検知）→ 回帰シナリオ群と closed Issue の再検証
-  - `manual`
-- **ジョブキュー**: SQLite 上の永続キュー。ジョブ = 単発実行／シミュレーションの「仮想時間 X だけ進める」／分析／報告。
-  同時実行上限と予算をジョブ投入時と実行時に確認。
+  - `schedule`（cron, タイムゾーン付き。croner）。PC のスリープ中に過ぎた予定は、復帰後に 1 回だけ流す（前回確かめた時刻から今までに過ぎた最後の予定時刻を冪等キーにする）
+  - `target_event`（ターゲット定義の `events`。ポーリング間隔・SSE・Webhook 受信エンドポイント）— **未実装**（設定は受け付ける。下の設計案）
+  - `deploy`（対象バージョンの変化をポーリング）→ 回帰シナリオ群と closed Issue の再検証。版はターゲット定義の `version`（コミットを返す API、またはページの指紋）。
+    取れなかったときは変化と見なさず、記録も変えない。初回は記録だけ。GitHub の main 取り込み・リリースの検知は未実装
+  - `manual`（Web UI・`aut daemon enqueue` / `reverify`）
+- **ジョブキュー**: SQLite 上の永続キュー（`jobs` 表）。状態は queued → running → done / failed / paused。投入のきっかけ（種類と詳細）を記録し、
+  同じきっかけは冪等キー（例「スケジュール ID＋予定時刻」「ターゲット＋版＋シナリオ」）で 1 件にする。
+  ジョブ = 単発実行（分析・調査・報告書・起票案まで）／分析のやり直し／調査／closed Issue の再検証。シミュレーションを進めるジョブは「生きている会社」とあわせて後で足す。
+  同時実行上限（`daemon.max_concurrent_jobs`、既定 1）と予算をジョブ投入時と実行時に確認。二重起動はロックファイルで防ぐ。
 - **生きている会社**: 長期シミュレーションは「仮想時刻チェックポイント」で区切り、スケジュールで少しずつ進める
-  （例: 毎晩仮想 1 日分）。対象からのイベント（承認待ち発生等）は、該当社員の起床イベントとしてキューに入る。
-- **closed Issue の再検証**: 本ツールが起票し closed（completed）になった課題の再現手順を、デプロイ検知時に再実行（まず決定的再生、
-  失敗時はアクターで再現）。再現したら §9 の規則で再発の起票案を承認待ちに積む。
-- **停止条件**: 予算、連続エラー、対象の健康チェック失敗、提供元のレート制限・利用枠切れ。停止時は Web UI 通知（将来 Slack 等）。
-- **GitHub への書き込みはしない。** 自律モードの出力は Markdown/JSON と承認待ちの起票案まで。承認待ちの件数を通知する。
-- **再開**: 起動時に未完了ジョブとシミュレーションのチェックポイントから再開。PC のスリープ復帰も同様。
+  （例: 毎晩仮想 1 日分）。対象からのイベント（承認待ち発生等）は、該当社員の起床イベントとしてキューに入る。— **未実装**（下の設計案）
+- **closed Issue の再検証**: 本ツールが起票し closed（completed）になった課題（`--issue` で指定もできる）について、
+  1. 修正のコミットを集める（Issue のタイムラインの close したコミット・取り込まれた PR と、修正を報告するコメント。コメントの書式はターゲット定義の `fix_detection.comment_patterns`）
+  2. GitHub の compare API で、動いている版（`version.commit` と `version.repo`）に入っているかを確かめる（isFixDeployed。GitHub は読むだけ）
+  3. 入っていれば再現手順を再実行（決定的なシグナルの課題はまず決定的再生、再生できない・LLM 由来の課題はアクターで同じペルソナ・目的をやり直す）。
+     手元に元の実行の記録が無い課題（別の環境の実行から起票されたもの）は、調査役（§6-10）に「まだ起きるか」を確かめさせる
+  4. 再現しなければ「直った」と記録し、再現したら §9 の規則で再発の起票案を承認待ちに積む。記録は §9.2 の「修正が対象の版に反映済みか」にも使う
+- **停止条件**: 予算、連続エラー（`daemon.max_consecutive_errors`、既定 3）、対象の健康チェック失敗（ジョブを始める前に `base_url` を確かめる）、
+  提供元のレート制限・利用枠切れ。停止の理由と時刻を記録して Web UI に出す（将来 Slack 等）。
+  予算・連続エラーは人が再開する。健康チェックは `daemon.health_check.retry_sec` 後に、利用枠切れは回復時刻が分かればその後に自動で再開する。
+- **GitHub への書き込みはしない。** 自律モードの出力は Markdown/JSON と承認待ちの起票案まで。承認待ちの件数を Web UI に出す。
+- **再開**: 起動時に running のまま残ったジョブを片付ける。続きから流せるもの（分析・調査・再検証。済んだ分は飛ばす）はキューへ戻し、
+  続けられないもの（単発実行）は失敗として記録してやり直しを積む。終了シグナルでは実行中のジョブを中断し、ブラウザ・子プロセスを片付けてから終わる。
+  シミュレーションのチェックポイントからの再開は「生きている会社」とあわせて足す。
+- **Web UI**（「自律モード」）: 次に予定されたジョブ・キュー・直近の結果・停止中ならその理由と再開ボタン・承認待ちの起票案の件数・再検証の結果・利用枠。
+
+### 8.1 後回しにした部分の設計案
+
+**target_event**: ターゲット定義の `events`（`polling` は `Target.poll()` で実装済み、`sse`・`webhook` は未実装）を、daemon の tick で
+`triggers[].on: target_event` ごとに取りに行く（`checkDeploys` と同じ形の `checkTargetEvents`）。新しいキーの項目だけを
+「ジョブ」に変える。冪等キーは「ソース名＋項目のキー」。アクションは 2 種類を想定する。
+
+- `run_scenario`（例: ワークフローの実行が終わったら、その結果を確かめるシナリオを流す）
+- `wake_employee`（生きている会社の該当社員の起床イベントとして、会社のイベントキューに積む）
+
+Webhook は Web UI のサーバに受信口（`/hooks/<name>`、`secret_env` で署名を検証）を足し、受けたペイロードを同じ流れに入れる。
+
+**生きている会社**: ジョブ `{ simulation: <file>, advance: "1bd" }` を足す。
+
+- 会社ごとのエンジンはすでに営業日ごとにチェックポイント（時計・イベントキュー・World・起床の関心・記憶）を kv に保存している。
+  そこから復元する口（`CompanyEngine.restore`）と、「仮想時刻 X まで進めて止める」引数を足す。
+- ジョブは「前回のチェックポイントから `advance` 分だけ進め、チェックポイントを書いて終わる」。続きから流せる種類として扱う。
+- 対象側のテナントは消さずに残し（`tenants.after_run: keep`）、分析はその区切りごとに行う。
+- 仮想時計と実時間の対応（例: 実 1 時間＝仮想 1 日）は、schedules の cron と `advance` で決める（FR-9.2）。
+- 対象からのイベントは `target_event` の `wake_employee` で、次に進めるときのイベントキューに入れる。
 
 ## 9. 報告と重複判定（`packages/report`）
 
@@ -1208,19 +1253,29 @@ schedules:
   - id: weekday-patrol
     cron: "0 10 * * 1-5"
     tz: Asia/Tokyo
-    job: { scenario: scenarios/saas-basic-patrol.yaml }
-  - id: nightly-company
+    job: { scenario: scenarios/saas-basic-patrol.yaml }   # ほかに { reverify: <ターゲット> }・{ analyze: <runId> }・{ investigate: <runId> }
+  - id: nightly-company                                   # 未実装（生きている会社。§8.1）
     cron: "0 2 * * *"
     job: { simulation: runs/company-sim.yaml, advance: 1bd }
 triggers:
-  - on: target_event
+  - on: target_event                                      # 未実装（設定だけ受け付ける。§8.1）
     target: saas-example
     events: [workflow_run_finished, approval_requested]
     action: wake_employee
   - on: deploy
     target: saas-example
     action: [regression, reverify_closed]
+    scenarios: [scenarios/saas-regression.yaml]           # 回帰シナリオ（実装時に追加）
+    poll_interval_sec: 300                                # 版を確かめる間隔（実装時に追加。既定 5 分）
+daemon:                                                   # 実装時に追加
+  max_concurrent_jobs: 1
+  max_consecutive_errors: 3
+  health_check: { enabled: true, retry_sec: 600 }
 ```
+
+ターゲット定義には、版の取り方（`version.commit` / `version.fingerprint`）に加えて、`version.repo`（動いているコミットのリポジトリ）と
+`fix_detection.comment_patterns`（修正を報告するコメントの書式。正規表現の名前付きグループ `repo`・`number`・`sha`）を書く（実装時に追加。§8）。
+特定の組織の書式は既定値に入れない。
 
 秘密は `*_env`（環境変数名）か `*_file`（パス）でのみ参照。`aut config validate` でスキーマ検証、
 `aut config schema` で JSON Schema を出力。
@@ -1235,7 +1290,9 @@ aut run sim <file> [--advance 1bd]
 aut analyze <run-id> [--rerun]   # 分析だけやり直す
 aut report <run-id> [--dry-run]  # 起票（dry-run は Markdown 出力のみ）
 aut replay <run-id> <episode>    # 決定的再生
-aut daemon                       # 自律モード（server を起動）
+aut daemon [start]               # 自律モード（server を起動）
+aut daemon enqueue <scenario>    # 手でジョブを積む（reverify <target> [--issue owner/repo#n] も）
+aut daemon status | resume       # 停止の理由・キュー / 一時停止を解く
 aut persona gen --count 10 --distribution ...
 aut company gen <file>
 aut budget status

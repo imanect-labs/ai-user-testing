@@ -14,7 +14,10 @@ B2B 向けには**会社シミュレーション**があります。仮想の会
 > shiki では 17 エピソードの 1 回が約 $0.09。最終回の課題 18 件のうち 8 件は実在の問題でした（共有の表示の不具合、読み上げソフトで読めない表など）。
 > 誤検知は 4 件、人の判断が要るものが 6 件でした。
 > 同じ 18 件を調査役に確かめ直させた結果、人の仕分けとの一致は 18 件中 13 件でした。本物の問題を捨てた件も、誤検知を本物とした件もありませんでした（1 件あたり約 $0.01）。
-> 本番相当の環境、実製品でのペルソナごとのアカウント、実製品での会社シミュレーションはまだ確かめていません。
+> LLM は Codex（ChatGPT ログイン）のほか、Claude Code（利用者本人の Claude のサブスク）でも全役割（調査役を含む）を動かせます。
+> **自律モード**（`aut daemon`）で常駐させると、時刻や新しい版の公開をきっかけに巡回し、閉じた課題の修正が効いているかも確かめ直します。
+> 対象システムのイベントをきっかけにする巡回と、会社シミュレーションを毎晩少しずつ進める「生きている会社」は未実装です。
+> 本番相当の環境、実製品での会社シミュレーションはまだ確かめていません。
 > 詳しくは [docs/evaluation-shiki.md](docs/evaluation-shiki.md)。粗い部分や互換性のない変更がありえます。
 
 ## 使い方
@@ -42,7 +45,9 @@ pnpm aut -c examples/aut.config.yaml serve
 - 既定のランタイムは **Codex（ChatGPT ログイン）**。一度だけ `CODEX_HOME=~/.aut/codex-home codex login` を実行する。
 - `-p openai-api` は OpenAI の API キー、`-p dev-eval` は Anthropic の API キー（Haiku）での自前ループ。
 - 実行のたびに `reports/` に Markdown / JSON の報告書が出る（承認不要）。GitHub の起票先を `report.sinks` に書くと、課題が**承認待ち**に積まれる。
-- 主なコマンド: `aut runs`、`aut analyze <runId>`（分析だけやり直す）、`aut investigate <runId>`（課題を調査役に確かめさせる）、`aut report build|export|sync`、`aut config validate|schema`。
+- 主なコマンド: `aut runs`、`aut analyze <runId>`（分析だけやり直す）、`aut investigate <runId>`（課題を調査役に確かめさせる）、`aut report build|export|sync`、`aut daemon`（自律モード）、`aut config validate|schema`。
+- Claude Code（サブスク）で動かすときは、設定の `llm.runtimes.claude-code.enabled: true` にして、役割ごとにモデルを割り当てる（例: AI 被験者は Haiku、分析・調査役は Sonnet。[docs/usage.md](docs/usage.md#claude-codeサブスクで動かす)）。
+- 自律モード（`aut daemon`）は Web UI と同じプロセスで常駐する。時刻（cron）・版の変化・手動をきっかけにジョブを流し、課題は承認待ちに積むだけ。予算・連続エラー・利用枠切れでは一時停止する（[docs/usage.md §6](docs/usage.md#6-自律モードaut-daemon)）。
 - 分析で出た課題は、**調査役**（別の AI エージェント）が実際に確かめ直せる。調査役は次のことを行う。
   - 別のアカウントでも入って画面で再現する。
   - DOM を調べる。
@@ -76,7 +81,7 @@ pnpm aut -c examples/aut.config.yaml serve
 | `packages/report` | 内部と GitHub の二重照合による重複判定、承認必須の起票、報告書 |
 | `packages/persona` | 2 段階のペルソナ生成と多様性検査 |
 | `packages/sim` | 会社シミュレーション（仮想時計・GM・社員・Observer・エンジン） |
-| `apps/cli`, `apps/server` | CLI と Web UI |
+| `apps/cli`, `apps/server` | CLI、Web UI、自律モード（`aut daemon`: ジョブキュー・スケジュール・版の変化の検知・閉じた課題の再検証） |
 | `fixtures/mikan-works` | 欠陥を仕込んだ仮想 Web アプリと欠陥カタログ |
 | `examples/` | 設定・ターゲット定義・ペルソナ・シナリオ・会社の例 |
 
