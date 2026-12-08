@@ -281,6 +281,9 @@ export async function realReproducer(d: RealReproducerDeps): Promise<Reproducer>
       d.store.append(runId, { type: "run.started", at: nowIso(), run_id: runId, mode: "scenario", target: d.targetDef.id, seed: 0, config: { reverify: `${issue.repo}#${issue.number}` } });
       try {
         const investigation = await investigateIssue({ store: d.store, llm: d.llm, targetDef: d.targetDef }, runId, { repo: issue.repo, number: issue.number, title: issue.title, body: issue.body ?? "", fixNote: fix.detail }, { signal });
+        // 確かめたこと（checks）・原因の箇所まで残す（Web UI・報告で根拠を見られるように）
+        d.store.putKv(investigationKey(runId, `${issue.repo}#${issue.number}`), investigation);
+        d.store.writeJson(runId, "investigations.json", [investigation]);
         return { runId, investigation };
       } finally {
         d.store.append(runId, { type: "run.finished", at: nowIso(), run_id: runId, status: "ok" });

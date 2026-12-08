@@ -67,6 +67,17 @@ export function registerDaemonCommands(program: Command, ctxOf: () => Ctx): void
     });
 
   daemon
+    .command("cancel")
+    .description("まだ始まっていないジョブを取り消す")
+    .argument("<jobId>")
+    .option("--reason <text>", "理由", "手で取り消した")
+    .action((jobId: string, o: { reason: string }) => {
+      const ok = ctxOf().store.jobs().cancel(jobId, o.reason);
+      console.log(ok ? `取り消しました: ${jobId}` : `取り消せませんでした（無い・走っている・終わっている）: ${jobId}`);
+      if (!ok) process.exitCode = 1;
+    });
+
+  daemon
     .command("resume")
     .description("一時停止を解く")
     .action(() => {

@@ -229,6 +229,23 @@ describe("実行の制御", () => {
   });
 });
 
+describe("ジョブの取り消し", () => {
+  it("待ちのジョブは取り消せ、走っているものは取り消せない", async () => {
+    const r = controllableRunner();
+    const { d } = setup({}, { runJob: r.runJob });
+    const a = d.enqueueManual({ scenario: "a" }, "a").job!;
+    const b = d.enqueueManual({ scenario: "b" }, "b").job!;
+    await d.tick();
+    expect(d.queue.cancel(a.id, "テスト")).toBe(false); // 走っている
+    expect(d.queue.cancel(b.id, "誤投入")).toBe(true);
+    expect(d.queue.get(b.id)).toMatchObject({ status: "failed", error: "取り消し: 誤投入" });
+    r.pending[0]!.resolve({ status: "done" });
+    await d.idle();
+    await d.tick();
+    expect(r.pending).toHaveLength(1); // b は走らない
+  });
+});
+
 describe("二重起動の防止", () => {
   it("動いている daemon があれば取れない。持ち主のいないロックは取り直す", () => {
     const p = join(mkdtempSync(join(tmpdir(), "aut-lock-")), "daemon.lock");

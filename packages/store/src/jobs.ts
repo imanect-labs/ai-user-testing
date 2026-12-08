@@ -146,6 +146,12 @@ export class JobQueue {
       .run(status, this.now().toISOString(), o.error ?? null, o.result ? JSON.stringify(o.result) : null, o.runId ?? null, id);
   }
 
+  /** まだ始まっていないジョブ（queued・paused）を取り消す。走っているものは取り消せない */
+  cancel(id: string, reason: string): boolean {
+    const r = this.db.prepare("UPDATE jobs SET status='failed', finished_at=?, error=? WHERE id=? AND status IN ('queued','paused')").run(this.now().toISOString(), `取り消し: ${reason}`, id);
+    return Number(r.changes) > 0;
+  }
+
   /** paused（一時停止で止めたジョブ）を、再開のときに queued へ戻す。 */
   requeue(id: string): void {
     this.db.prepare("UPDATE jobs SET status='queued', started_at=NULL, finished_at=NULL, error=NULL WHERE id=?").run(id);
