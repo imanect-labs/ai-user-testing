@@ -7,3 +7,4 @@ export * from "./template.ts";
 export * from "./drafts.ts";
 export * from "./approval.ts";
 export * from "./export.ts";
+export * from "./fixes.ts";

@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
+import type { FixSourceApi } from "./fixes.ts";
 
 /**
  * GitHub REST の最小クライアント（design §9.2, §9.3, research/04 §4）。
@@ -114,7 +115,7 @@ export interface RestGithubOptions {
 
 const realSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-export class RestGithub implements GithubApi {
+export class RestGithub implements GithubApi, FixSourceApi {
   readonly baseUrl: string;
   private tokenPromise?: Promise<string>;
   private writeChain: Promise<unknown> = Promise.resolve();
@@ -275,6 +276,45 @@ export class RestGithub implements GithubApi {
     const [o, r] = splitRepo(repo);
     const res = await this.request("GET", `/repos/${o}/${r}`);
     return { full_name: res.json?.full_name ?? repo, private: res.json?.private === true };
+  }
+
+  // ---- 修正の確認（読み取りだけ。design §8 の closed 課題の再検証） ----
+
+  async timeline(repo: string, number: number): Promise<any[]> {
+    const [o, r] = splitRepo(repo);
+    const out: any[] = [];
+    for (let page = 1; page <= 5; page++) {
+      const res = await this.request("GET", `/repos/${o}/${r}/issues/${number}/timeline?per_page=100&page=${page}`);
+      const items = Array.isArray(res.json) ? res.json : [];
+      out.push(...items);
+      if (!/rel="next"/.test(res.headers.get("link") ?? "")) break;
+    }
+    return out;
+  }
+
+  async pull(repo: string, number: number): Promise<{ merged: boolean; merge_commit_sha?: string; base_repo: string; html_url?: string } | undefined> {
+    const [o, r] = splitRepo(repo);
+    try {
+      const res = await this.request("GET", `/repos/${o}/${r}/pulls/${number}`);
+      const j = res.json ?? {};
+      return { merged: j.merged === true || !!j.merged_at, merge_commit_sha: j.merge_commit_sha ?? undefined, base_repo: j.base?.repo?.full_name ?? repo, html_url: j.html_url };
+    } catch (e) {
+      if (e instanceof GithubError && e.status === 404) return undefined;
+      throw e;
+    }
+  }
+
+  async compare(repo: string, base: string, head: string): Promise<{ status: "ahead" | "behind" | "identical" | "diverged" } | undefined> {
+    const [o, r] = splitRepo(repo);
+    try {
+      // 差分のファイル一覧は要らないので 1 件だけ
+      const res = await this.request("GET", `/repos/${o}/${r}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}?per_page=1`);
+      const st = res.json?.status;
+      return st === "ahead" || st === "behind" || st === "identical" || st === "diverged" ? { status: st } : undefined;
+    } catch (e) {
+      if (e instanceof GithubError && (e.status === 404 || e.status === 422)) return undefined;
+      throw e;
+    }
   }
 }
 
