@@ -6,11 +6,21 @@ import type { Store } from "@aut/store";
 import type { ReportService } from "@aut/report";
 import { registerPages } from "./pages.tsx";
 import { registerApprovals } from "./approvals.tsx";
+import { registerAutonomous } from "./autonomous.tsx";
+import type { Daemon } from "./daemon/daemon.ts";
+
+export * from "./daemon/daemon.ts";
+export * from "./daemon/schedule.ts";
+export * from "./daemon/lock.ts";
+export * from "./daemon/reverify.ts";
+export * from "./daemon/runner.ts";
 
 export interface ServerOptions {
   store: Store;
   report?: ReportService;
   approver?: string;
+  /** 自律モード（aut daemon）のとき */
+  daemon?: Daemon;
 }
 
 /**
@@ -20,6 +30,7 @@ export function createApp(o: ServerOptions): Hono {
   const app = new Hono();
   registerPages(app, o.store);
   registerApprovals(app, o.store, o.report, o.approver ?? "local-user");
+  registerAutonomous(app, o.store, o.daemon);
   // 成果物（スクリーンショット）。パス走査を防ぐため basename だけを使う
   app.get("/artifacts/:run/:file", (c) => {
     const p = join(o.store.root, "runs", basename(c.req.param("run")), "artifacts", basename(c.req.param("file")));

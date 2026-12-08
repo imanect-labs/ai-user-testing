@@ -9,7 +9,9 @@ import { closeSharedBrowser } from "@aut/browser";
 import { openContext, readDef } from "./context.ts";
 import { registerReportCommands, postRun, maybeInvestigate, printInvestigations } from "./report-commands.ts";
 import { investigateRun } from "@aut/investigate";
+import { validateCron } from "@aut/server";
 import { registerSimCommands } from "./sim-commands.ts";
+import { registerDaemonCommands } from "./daemon-commands.ts";
 
 const program = new Command();
 program.name("aut").description("AI ユーザーテスト（ai-user-testing）").option("-c, --config <path>", "設定ファイル", "aut.config.yaml").option("-p, --profile <name>", "LLM のプロファイル（例: dev-eval）");
@@ -26,6 +28,16 @@ program
       return;
     }
     const { loaded } = ctxOf();
+    const errors: string[] = [];
+    for (const s of loaded.config.schedules) {
+      const e = validateCron(s.cron, s.tz);
+      if (e) errors.push(`schedules.${s.id}: cron「${s.cron}」（${s.tz}）が不正: ${e}`);
+    }
+    for (const t of loaded.config.triggers) {
+      if (!loaded.targets[t.target]) errors.push(`triggers（${t.on}）: ターゲット ${t.target} が targets に無い`);
+      if (t.on === "target_event") console.log(`注意: triggers の target_event（${t.target}）はまだ動きません（設定だけ受け付けます）`);
+    }
+    if (errors.length) throw new Error(`設定の誤り:\n${errors.join("\n")}`);
     console.log(`OK: ${loaded.path}`);
     console.log(`ターゲット: ${Object.keys(loaded.targets).join(", ") || "(なし)"}`);
   });
@@ -110,6 +122,7 @@ program
 
 registerReportCommands(program, ctxOf);
 registerSimCommands(program, ctxOf);
+registerDaemonCommands(program, ctxOf);
 
 program.parseAsync().catch(async (e) => {
   await closeSharedBrowser();

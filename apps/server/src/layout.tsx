@@ -29,6 +29,7 @@ export function Layout(props: { title: string; path: string; refreshSec?: number
     ["/runs", "実行"],
     ["/approvals", "承認待ち"],
     ["/drafts", "起票案"],
+    ["/autonomous", "自律モード"],
     ["/ledger", "費用"],
   ];
   return (

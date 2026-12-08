@@ -9,13 +9,18 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@aut/core": "workspace:*",
-    "@aut/store": "workspace:*",
-    "@aut/report": "workspace:*",
     "@aut/analysis": "workspace:*",
+    "@aut/browser": "workspace:*",
+    "@aut/core": "workspace:*",
+    "@aut/investigate": "workspace:*",
+    "@aut/report": "workspace:*",
+    "@aut/runtime": "workspace:*",
     "@aut/scenario": "workspace:*",
     "@aut/sim": "workspace:*",
-    "hono": "^4.6.0",
-    "@hono/node-server": "^1.13.0"
+    "@aut/store": "workspace:*",
+    "@aut/target": "workspace:*",
+    "@hono/node-server": "^1.13.0",
+    "croner": "11.0.1",
+    "hono": "^4.6.0"
   }
 }

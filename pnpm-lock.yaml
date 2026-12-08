@@ -80,12 +80,21 @@ importers:
       '@aut/analysis':
         specifier: workspace:*
         version: link:../../packages/analysis
+      '@aut/browser':
+        specifier: workspace:*
+        version: link:../../packages/browser
       '@aut/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@aut/investigate':
+        specifier: workspace:*
+        version: link:../../packages/investigate
       '@aut/report':
         specifier: workspace:*
         version: link:../../packages/report
+      '@aut/runtime':
+        specifier: workspace:*
+        version: link:../../packages/runtime
       '@aut/scenario':
         specifier: workspace:*
         version: link:../../packages/scenario
@@ -95,9 +104,15 @@ importers:
       '@aut/store':
         specifier: workspace:*
         version: link:../../packages/store
+      '@aut/target':
+        specifier: workspace:*
+        version: link:../../packages/target
       '@hono/node-server':
         specifier: ^1.13.0
         version: 1.19.19(hono@4.13.23)
+      croner:
+        specifier: 11.0.1
+        version: 11.0.1
       hono:
         specifier: ^4.6.0
         version: 4.13.23
@@ -867,6 +882,10 @@ packages:
   cors@2.8.6:
     resolution: {integrity: sha512-tJtZBBHA6vjIAaF6EnIaq6laBBP9aq/Y3ouVJjEfoHbRBcHBAHYcMh/w8LDrk2PvIMMq8gmopa5D4V8RmbrxGw==}
     engines: {node: '>= 0.10'}
+
+  croner@11.0.1:
+    resolution: {integrity: sha512-/fmHcoczPy5cMcmJ6ex7J7LAwb545V1dNmRrdDGP3hwStg/06IYP56YgBySCSdWGDz2PJYQyDukaR8b8R5o2HA==}
+    engines: {node: '>=18.0'}
 
   cross-spawn@7.0.6:
     resolution: {integrity: sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==}
@@ -1806,6 +1825,8 @@ snapshots:
     dependencies:
       object-assign: 4.1.1
       vary: 1.1.2
+
+  croner@11.0.1: {}
 
   cross-spawn@7.0.6:
     dependencies:

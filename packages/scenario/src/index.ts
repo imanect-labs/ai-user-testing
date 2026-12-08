@@ -62,7 +62,7 @@ export async function runScenario(deps: ScenarioDeps, def: ScenarioDef, opts: { 
   const target = new Target(targetDef, deps.secrets ?? {});
   const version = await target.version();
   const seed = def.seeds[0] ?? 1;
-  store.append(runId, { type: "run.started", at: nowIso(), run_id: runId, mode: "scenario", target: targetDef.id, seed, config: { scenario: def, profile: deps.config.profile }, target_version: version });
+  store.append(runId, { type: "run.started", at: nowIso(), run_id: runId, mode: "scenario", target: targetDef.id, seed, config: { scenario: def, profile: deps.config.profile, base_dir: deps.baseDir }, target_version: version });
   const personas = resolvePersonas(def, deps.baseDir);
   const short = randomBytes(3).toString("hex");
   const companyCtx = target.baseCtx({
