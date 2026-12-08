@@ -33,6 +33,19 @@ program
       const e = validateCron(s.cron, s.tz);
       if (e) errors.push(`schedules.${s.id}: cron「${s.cron}」（${s.tz}）が不正: ${e}`);
     }
+    // 自律モードが読むシナリオを先に読んでおく（YAML の誤りで、版が変わったときに初めて失敗しないように）
+    const scenarioFiles = [
+      ...loaded.config.schedules.flatMap((s) => ("scenario" in s.job ? [s.job.scenario] : [])),
+      ...loaded.config.triggers.flatMap((t) => (t.on === "deploy" ? t.scenarios : [])),
+    ];
+    for (const f of new Set(scenarioFiles)) {
+      try {
+        const def = readDef<ScenarioDef>(ScenarioDef, resolve(loaded.dir, f));
+        if (!loaded.targets[def.target]) errors.push(`シナリオ ${f}: ターゲット ${def.target} が targets に無い`);
+      } catch (e) {
+        errors.push(`シナリオ ${f} を読めない: ${(e as Error).message.split("\n")[0]}`);
+      }
+    }
     for (const t of loaded.config.triggers) {
       if (!loaded.targets[t.target]) errors.push(`triggers（${t.on}）: ターゲット ${t.target} が targets に無い`);
       if (t.on === "target_event") console.log(`注意: triggers の target_event（${t.target}）はまだ動きません（設定だけ受け付けます）`);
