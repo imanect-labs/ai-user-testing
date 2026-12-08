@@ -43,7 +43,8 @@ export function deterministicSignals(ctx: SignalContext): Finding[] {
     if (s.diagnostics.session_expired) {
       out.push({ ...base(ctx, s), category: "nfr", uaf: "outcome", labels: ["ISO25010:信頼性"], title: "作業の途中でセッションが切れ、ログイン画面に戻される", symptom: `「${s.decision.intent}」の操作中にログイン画面に戻された（ハーネスが再ログインした）。入力途中の内容が失われた可能性がある`, element: elem, expected: "作業中にセッションが切れない、または入力内容が保持される", suggestion: "セッションの延長・入力内容の自動保存", severity: 3, confidence: 0.8, tags: ["signal:session_expired"] });
     }
-    if (s.diagnostics.latency_ms > slow && s.outcome.ok) {
+    // AI 被験者が自分で選んだ待ち（wait）は、対象の応答時間ではないので数えない
+    if (s.diagnostics.latency_ms > slow && s.outcome.ok && s.decision.action.type !== "wait") {
       out.push({ ...base(ctx, s), category: "nfr", uaf: "outcome", labels: ["ISO25010:性能効率性"], title: `操作の応答が遅い（${(s.diagnostics.latency_ms / 1000).toFixed(1)} 秒）`, symptom: `「${s.decision.intent}」の操作から画面が落ち着くまで ${(s.diagnostics.latency_ms / 1000).toFixed(1)} 秒かかった`, element: elem, expected: "1〜2 秒以内に反応する", suggestion: "", severity: s.diagnostics.latency_ms > 10000 ? 3 : 2, confidence: 0.7, tags: ["signal:slow"] });
     }
     if (s.outcome.injected?.kind === "misclick" && elem) {
