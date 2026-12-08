@@ -242,8 +242,13 @@ export class ReportService {
       this.store.audit("draft.deferred", { draft_id: d.id, repo, reason });
       return { status: "deferred", draft: d, reason };
     }
-    // セキュリティ所見は private の起票先にだけ
+    // セキュリティ所見は、受け付けると明示した（security_ok）か security_sink に指定した private の起票先にだけ
     if (this.isSecurityDraft(d)) {
+      if (!sink.security_ok && repo !== this.config.approval.security_sink) {
+        const reason = `起票先 ${repo} はセキュリティ関連の所見を受け付けない設定です（security_ok: false）。非公開の経路で報告してください`;
+        const back = this.save({ ...d, status: "pending", caution: [...new Set([...d.caution, reason])] }, "draft.refused", { repo, reason });
+        return { status: "refused", draft: back, reason };
+      }
       let priv = false;
       try {
         priv = (await this.gh.getRepo(repo)).private;

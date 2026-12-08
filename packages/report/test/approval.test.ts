@@ -81,6 +81,17 @@ describe("承認と起票（唯一の書き込み経路）", () => {
     expect(store.draft(draft.id)?.status).toBe("pending");
   });
 
+  it("セキュリティ所見は、private でも security_ok を付けていない起票先には起票しない", async () => {
+    const sec = { cluster: { category: "security" as const }, finding: { category: "security" as const, tags: ["security"] } };
+    const a = await setup({ repoPrivate: true, cluster: sec });
+    const r = await a.svc.approveAndPublish(a.draft.id, { approver: "alice" });
+    expect(r.status).toBe("refused");
+    expect(r.status === "refused" && r.reason).toMatch(/security_ok/);
+    expect(a.gh.writes).toHaveLength(0);
+    const b = await setup({ repoPrivate: true, cluster: sec, cfg: mkConfig({}, { security_ok: true }) });
+    expect((await b.svc.approveAndPublish(b.draft.id, { approver: "alice" })).status).toBe("published");
+  });
+
   it("1 日の上限を超える分は承認済みのまま翌日に回す", async () => {
     const cfg = mkConfig({}, { limits: { per_day: 1, queue_max: 100, min_interval_ms: 0 } });
     const { gh, svc, draft, store } = await setup({ cfg });
