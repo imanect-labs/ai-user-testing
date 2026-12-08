@@ -227,7 +227,7 @@ export interface RealReproducerDeps {
 
 /** 決定的再生・アクター・調査役による再現（scenario・analysis・investigate を使う）。 */
 export async function realReproducer(d: RealReproducerDeps): Promise<Reproducer> {
-  const { replayEpisode, runScenario, resolvePersonas } = await import("@aut/scenario");
+  const { replayEpisode, runScenario, resolvePersonas, matchGoal } = await import("@aut/scenario");
   const { analyzeRun } = await import("@aut/analysis");
   const { investigateIssue } = await import("@aut/investigate");
   const actorAccount = () => {
@@ -242,7 +242,7 @@ export async function realReproducer(d: RealReproducerDeps): Promise<Reproducer>
   return {
     async replay(c) {
       const cfg = runCfg(c.runId);
-      const goal = cfg.scenario?.goals.find((g) => g.goal === c.episode.goal);
+      const goal = cfg.scenario ? matchGoal(cfg.scenario.goals, c.episode.goal) : undefined;
       const r = await replayEpisode(d.targetDef, actorAccount(), c.episode, c.steps, c.upTo, goal?.start_url ?? d.targetDef.actor.start_url ?? "/");
       const reached = !/再生できなかった/.test(r.detail);
       return { reproduced: r.reproduced, reached, detail: r.detail };
@@ -253,7 +253,8 @@ export async function realReproducer(d: RealReproducerDeps): Promise<Reproducer>
       const personas: Persona[] = resolvePersonas(cfg.scenario, cfg.base_dir ?? d.configDir);
       const persona = personas.find((p) => p.id === c.episode.persona_id);
       if (!persona) throw new Error(`元のペルソナ ${c.episode.persona_id} が見つからない`);
-      const goal = cfg.scenario.goals.find((g) => g.goal === c.episode.goal) ?? { id: "goal", goal: c.episode.goal, importance: 0.5, facts: [], detailed_steps: [] };
+      // 目的の定義（{{run.short}} などはやり直しの実行の値で展開し直される）。見つからなければ記録された文をそのまま使う
+      const goal = matchGoal(cfg.scenario.goals, c.episode.goal) ?? { id: "goal", goal: c.episode.goal, importance: 0.5, facts: [], detailed_steps: [] };
       const def = ScenarioDefSchema.parse({
         kind: "scenario",
         id: `reverify-${c.cluster.fingerprint}`,

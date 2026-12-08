@@ -16,7 +16,7 @@ import {
 import { Store } from "@aut/store";
 import { Llm } from "@aut/runtime";
 import { BrowserSession } from "@aut/browser";
-import { Target } from "@aut/target";
+import { Target, render } from "@aut/target";
 import { runEpisode } from "@aut/actor";
 import { replayEpisode } from "./replay.ts";
 
@@ -79,6 +79,9 @@ export async function runScenario(deps: ScenarioDeps, def: ScenarioDef, opts: { 
     for (const s of def.seeds) for (let r = 0; r < def.repeat; r++) for (const a of accounts) for (const g of def.goals) jobs.push({ account: a, goal: g, seed: s, rep: r });
     const limit = Math.max(1, Math.min(def.concurrency, targetDef.limits.max_concurrent_browsers));
     let stop = false;
+    // 目的・事実・手順の {{run.short}}・{{run.id}} を実行ごとの値にする（固定のテナントで毎回同じ名前を作ってぶつからないように）。
+    // AI 被験者に渡るので、秘密を含むターゲットの文脈は使わない
+    const goalCtx = { run: { id: runId, short } };
     const runJob = async (job: (typeof jobs)[number], detailed?: string[]) => {
       const p = job.account.persona;
       const rng = new Rng(seedFrom(runId, job.seed, job.rep, p.id, job.goal.id, detailed ? "control" : ""));
@@ -89,15 +92,15 @@ export async function runScenario(deps: ScenarioDeps, def: ScenarioDef, opts: { 
         const r = await runEpisode(llm, session, targetDef, store, {
           runId,
           persona: p,
-          goal: job.goal.goal,
+          goal: render(job.goal.goal, goalCtx),
           importance: job.goal.importance,
-          detailedSteps: detailed,
+          detailedSteps: detailed ? render(detailed, goalCtx) : undefined,
           maxSteps: def.max_steps,
           maxSeconds: def.max_seconds,
           startUrl: job.goal.start_url ?? targetDef.actor.start_url ?? "/",
           userKnowledge: def.user_knowledge,
           today: jpToday(),
-          facts: job.goal.facts,
+          facts: render(job.goal.facts, goalCtx),
           signal: opts.signal,
         });
         episodes.push(r.episode);
@@ -135,7 +138,7 @@ export async function runScenario(deps: ScenarioDeps, def: ScenarioDef, opts: { 
       const replay: ReplayFn = async (ep, steps, upTo) => {
         const acc = byPersona.get(ep.persona_id);
         if (!acc) return { reproduced: false, detail: "アカウントが無い" };
-        const goal = def.goals.find((g) => g.goal === ep.goal);
+        const goal = matchGoal(def.goals, ep.goal);
         return replayEpisode(targetDef, acc, ep, steps, upTo, goal?.start_url ?? targetDef.actor.start_url ?? "/");
       };
       try {
@@ -181,6 +184,18 @@ async function prepareAccounts(target: Target, def: ScenarioDef, personas: Perso
     out.push({ username: employee.username, password: employee.password, persona: p });
   }
   return out;
+}
+
+/** 記録された目的の文（{{run.short}} などを展開した後のもの）から、シナリオの目的の定義を探す。 */
+export function matchGoal<G extends { goal: string }>(goals: G[], text: string): G | undefined {
+  return (
+    goals.find((g) => g.goal === text) ??
+    goals.find((g) => {
+      if (!g.goal.includes("{{")) return false;
+      const re = new RegExp(`^${g.goal.split(/\{\{[^}]*\}\}/).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".*?")}$`, "s");
+      return re.test(text);
+    })
+  );
 }
 
 /** 日本時間の今日（例「2026-12-01（火）」）。 */
